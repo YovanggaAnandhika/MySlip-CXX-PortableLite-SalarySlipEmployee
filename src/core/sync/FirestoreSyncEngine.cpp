@@ -878,7 +878,8 @@ void FirestoreSyncEngine::listenLoop() {
                  [&](sqlite3_stmt* s) { resumeToken = DatabaseManager::colText(s, 0); });
 
         const QString listenUrl =
-            u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents:listen"_s.arg(sa.projectId);
+            u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents:listen"
+            "?database=projects/%1/databases/(default)"_s.arg(sa.projectId);
         const QByteArray body = buildListenPayload(sa.projectId, dbSyncId, resumeToken);
 
         QByteArray streamBuf;
@@ -906,7 +907,7 @@ void FirestoreSyncEngine::listenLoop() {
             consecutiveFailures = 0;
         } else {
             ++consecutiveFailures;
-            qWarning() << "[FirestoreListen] Stream closed:" << resp.statusCode << resp.error;
+            qWarning() << "[FirestoreListen] Stream closed:" << resp.statusCode << resp.error << resp.body;
         }
 
         const unsigned long waitMs =
