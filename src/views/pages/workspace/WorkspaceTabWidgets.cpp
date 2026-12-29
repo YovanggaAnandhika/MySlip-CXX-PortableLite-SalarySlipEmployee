@@ -114,7 +114,7 @@ WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QSt
     layout->setAlignment(Qt::AlignCenter);
     layout->setSpacing(10);
 
-    auto* title = new QLabel(u"Selamat Datang di SALARYREPORT"_s, this);
+    auto* title = new QLabel(u"Selamat Datang di %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), this);
     title->setStyleSheet(u"font-size: 20px; font-weight: 800;"_s);
     title->setAlignment(Qt::AlignCenter);
 

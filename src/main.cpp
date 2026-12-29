@@ -43,8 +43,8 @@ void installUnixSignalHandlers(QApplication& app) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    app.setOrganizationName(QStringLiteral("DKA"));
-    app.setApplicationName(QStringLiteral("SALARYREPORT"));
+    app.setOrganizationName(QStringLiteral(SALARYREPORT_ORG_NAME));
+    app.setApplicationName(QStringLiteral(SALARYREPORT_APP_NAME));
     app.setApplicationVersion(QStringLiteral(SALARYREPORT_APP_VERSION));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.png")));
 

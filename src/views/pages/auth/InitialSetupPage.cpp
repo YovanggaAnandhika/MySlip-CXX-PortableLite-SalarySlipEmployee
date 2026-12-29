@@ -44,7 +44,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     formWrap->setContentsMargins(28, 24, 28, 24);
     formWrap->setSpacing(12);
 
-    auto* title = new QLabel(u"Setup Awal SALARYREPORT"_s, card);
+    auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), card);
     title->setStyleSheet(u"font-size: 20px; font-weight: 800;"_s);
     auto* sub = new QLabel(u"Atur database SQLite terenkripsi (SQLCipher), Perusahaan, Cabang Pusat, dan Akun Admin."_s,
                            card);

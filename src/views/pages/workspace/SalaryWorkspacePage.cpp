@@ -545,7 +545,7 @@ void SalaryWorkspacePage::setupFooterBar() {
     auto* fl = new QHBoxLayout(footerBar_);
     fl->setContentsMargins(20, 0, 20, 0);
     fl->setSpacing(12);
-    auto* verLbl = new QLabel(QStringLiteral("SALARYREPORT v" SALARYREPORT_APP_VERSION), footerBar_);
+    auto* verLbl = new QLabel(QStringLiteral(SALARYREPORT_APP_NAME " v" SALARYREPORT_APP_VERSION), footerBar_);
     verLbl->setObjectName(u"MutedLbl"_s);
     verLbl->setStyleSheet(u"font-size: 11.5px; font-weight: 600;"_s);
     auto* hintLbl = new QLabel(
@@ -746,7 +746,7 @@ void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& ses
     for (int i = 0; i < parts.size() && i < 2; ++i) {
         initials.append(parts[i].left(1).toUpper());
     }
-    if (initials.isEmpty()) initials = u"SR"_s;
+    if (initials.isEmpty()) initials = u"MS"_s;
     avatarBtn_->setText(initials);
     loadCorpBranchSelectors();
     updateSidebarPermissions();

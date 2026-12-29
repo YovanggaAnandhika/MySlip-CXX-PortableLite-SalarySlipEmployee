@@ -1,10 +1,10 @@
 {
-  "appTarget": "salaryreport",
-  "appName": "SALARYREPORT",
+  "appTarget": "myslip",
+  "appName": "MySlip",
   "appSubtitle": "Encrypted Employee Payroll & Slip Distribution",
-  "brandUpper": "SALARYREPORT",
+  "brandUpper": "MYSLIP",
   "orgName": "DKA",
-  "bundleId": "id.co.dka.salaryreport",
+  "bundleId": "id.co.dka.myslip",
   "contactEmail": "hrd@dka.co.id",
   "version": "1.0.0"
 }
