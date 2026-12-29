@@ -1,5 +1,6 @@
 #include "views/components/common/WorkspaceUiUtils.h"
 
+#include "modules/auth/AuthService.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "views/components/common/PaginationBar.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -529,6 +530,12 @@ void attachTableContextMenu(QTableWidget* table, const TableContextCallbacks& cb
             auto* delAct = menu.addAction(makeMenuIcon(MenuIconKind::Delete, dangerCol), u"Hapus"_s);
             QObject::connect(delAct, &QAction::triggered, table, [cb, row]() { cb.onDelete(row); });
         }
+        if (cb.onDeleteAll && table->rowCount() > 0 &&
+            modules::auth::AuthService::hasPermission(cb.deleteAllPermission)) {
+            if (!cb.onDelete || row < 0) menu.addSeparator();
+            auto* delAllAct = menu.addAction(makeMenuIcon(MenuIconKind::Delete, dangerCol), u"Hapus Semua Data"_s);
+            QObject::connect(delAllAct, &QAction::triggered, table, [cb]() { cb.onDeleteAll(); });
+        }
         if (cb.onRefresh) {
             menu.addSeparator();
             auto* refAct = menu.addAction(makeMenuIcon(MenuIconKind::Refresh, normalCol), u"Muat Ulang"_s);
@@ -901,7 +908,8 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                          const std::function<void(int)>& onEdit,
                                          const std::function<void(int)>& onDelete,
                                          const std::function<void(int)>& onDetail,
-                                         PaginationBar** outPagination) {
+                                         PaginationBar** outPagination,
+                                         const std::function<void()>& onDeleteAll) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -959,14 +967,16 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                      .onDelete = mappedDelete,
                                      .onRefresh = onRefresh,
                                      .detailLabel = u"Lihat Detail & Preview"_s,
-                                     .onDetail = mappedDetail});
+                                     .onDetail = mappedDetail,
+                                     .onDeleteAll = onDeleteAll});
     return table;
 }
 
 QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
                                 const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
                                 const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete,
-                                PaginationBar** outPagination) {
+                                PaginationBar** outPagination,
+                                const std::function<void()>& onDeleteAll) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -991,7 +1001,8 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
         if (r >= 0 && mappedEdit) mappedEdit(r);
     });
     attachTableContextMenu(
-        table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh});
+        table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh,
+                .onDeleteAll = onDeleteAll});
     return table;
 }
 
