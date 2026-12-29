@@ -1,6 +1,8 @@
 #include "views/components/master/tabs/CorporationListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 
@@ -42,20 +44,26 @@ void CorporationListTab::onAddRequested() {
 }
 
 void CorporationListTab::refreshData() {
-    items_ = modules::organization::OrganizationRepository().listCorporations();
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& c = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(c.code));
-        table_->setItem(r, 1, new QTableWidgetItem(c.name));
-        table_->setItem(r, 2, new QTableWidgetItem(c.npwp));
-        table_->setItem(r, 3, new QTableWidgetItem(c.email));
-        table_->setItem(r, 4, new QTableWidgetItem(c.phone));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [limit, offset]() { return modules::organization::OrganizationRepository().listCorporationsPaged(limit, offset); },
+        [this](const modules::PagedResult<modules::organization::CorporationRecord>& paged) {
+            items_ = paged.items;
+            if (pagination_) pagination_->setTotalItems(paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& c : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(c.code));
+                table_->setItem(r, 1, new QTableWidgetItem(c.name));
+                table_->setItem(r, 2, new QTableWidgetItem(c.npwp));
+                table_->setItem(r, 3, new QTableWidgetItem(c.email));
+                table_->setItem(r, 4, new QTableWidgetItem(c.phone));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void CorporationListTab::openForm(const modules::organization::CorporationRecord* existing) {

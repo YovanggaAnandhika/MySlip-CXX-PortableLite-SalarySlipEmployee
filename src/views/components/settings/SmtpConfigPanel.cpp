@@ -1,6 +1,9 @@
 #include "views/components/settings/SmtpConfigPanel.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/layout/controls/ToggleSwitch.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -50,23 +53,46 @@ void SmtpConfigPanel::setTenantContext(const QString& corpId, const QString& bra
 }
 
 void SmtpConfigPanel::refresh() {
-    configs_ = modules::smtp::SmtpConfigRepository().listConfigs(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, configs_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& s = configs_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(s.name));
-        table_->setItem(r, 1, new QTableWidgetItem(s.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(s.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(s.host));
-        table_->setItem(r, 4, new QTableWidgetItem(QString::number(s.port)));
-        table_->setItem(r, 5, new QTableWidgetItem(s.encryption));
-        table_->setItem(r, 6, new QTableWidgetItem(s.fromEmail));
-        table_->setItem(r, 7, new QTableWidgetItem(s.isDefault ? u"Ya"_s : u"Tidak"_s));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct SmtpPageBundle {
+        modules::PagedResult<modules::smtp::SmtpConfigRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> SmtpPageBundle {
+            SmtpPageBundle b;
+            b.paged = modules::smtp::SmtpConfigRepository().listConfigsPaged(corpId, branchId, limit, offset);
+            QStringList corpIds, branchIds;
+            for (const auto& s : b.paged.items) {
+                corpIds.append(s.corporationId);
+                branchIds.append(s.branchId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            return b;
+        },
+        [this](const SmtpPageBundle& b) {
+            configs_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& s : configs_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(s.name));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(s.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(s.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(s.host));
+                table_->setItem(r, 4, new QTableWidgetItem(QString::number(s.port)));
+                table_->setItem(r, 5, new QTableWidgetItem(s.encryption));
+                table_->setItem(r, 6, new QTableWidgetItem(s.fromEmail));
+                table_->setItem(r, 7, new QTableWidgetItem(s.isDefault ? u"Ya"_s : u"Tidak"_s));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* existing) {

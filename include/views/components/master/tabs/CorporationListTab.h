@@ -5,6 +5,8 @@
 #include "views/theme/SalaryTheme.h"
 
 #include <QVector>
+#include <atomic>
+#include <memory>
 
 class QTableWidget;
 
@@ -29,6 +31,7 @@ private:
     QVector<modules::organization::CorporationRecord> items_;
     QTableWidget* table_{nullptr};
     PaginationBar* pagination_{nullptr};
+    std::shared_ptr<std::atomic_uint64_t> loadGen_{std::make_shared<std::atomic_uint64_t>(0)};
 };
 
 } // namespace salaryreport::views::master

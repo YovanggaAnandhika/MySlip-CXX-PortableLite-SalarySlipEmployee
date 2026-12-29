@@ -1,6 +1,9 @@
 #include "views/components/master/tabs/DivisionListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -50,21 +53,47 @@ void DivisionListTab::setTenantContext(const QString& corpId, const QString& bra
 }
 
 void DivisionListTab::refreshData() {
-    items_ = modules::organization::OrganizationRepository().listDivisions(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& v = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(v.code));
-        table_->setItem(r, 1, new QTableWidgetItem(v.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(v.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(v.name));
-        table_->setItem(r, 4, new QTableWidgetItem(v.departmentName));
-        table_->setItem(r, 5, new QTableWidgetItem(v.description));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct DivPageBundle {
+        modules::PagedResult<modules::organization::DivisionRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+        QHash<QString, QString> deptNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> DivPageBundle {
+            DivPageBundle b;
+            b.paged = modules::organization::OrganizationRepository().listDivisionsPaged(corpId, branchId, limit, offset);
+            QStringList corpIds, branchIds, deptIds;
+            for (const auto& v : b.paged.items) {
+                corpIds.append(v.corporationId);
+                branchIds.append(v.branchId);
+                deptIds.append(v.departmentId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            b.deptNames = lookup.resolveDepartmentNames(deptIds);
+            return b;
+        },
+        [this](const DivPageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& v : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(v.code));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(v.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(v.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(v.name));
+                table_->setItem(r, 4, new QTableWidgetItem(b.deptNames.value(v.departmentId)));
+                table_->setItem(r, 5, new QTableWidgetItem(v.description));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void DivisionListTab::openForm(const modules::organization::DivisionRecord* existing) {

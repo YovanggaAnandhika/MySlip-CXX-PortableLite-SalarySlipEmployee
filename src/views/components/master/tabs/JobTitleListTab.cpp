@@ -1,6 +1,9 @@
 #include "views/components/master/tabs/JobTitleListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -50,21 +53,47 @@ void JobTitleListTab::setTenantContext(const QString& corpId, const QString& bra
 }
 
 void JobTitleListTab::refreshData() {
-    items_ = modules::organization::OrganizationRepository().listJobTitles(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& j = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(j.code));
-        table_->setItem(r, 1, new QTableWidgetItem(j.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(j.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(j.name));
-        table_->setItem(r, 4, new QTableWidgetItem(j.level));
-        table_->setItem(r, 5, new QTableWidgetItem(j.divisionName));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct JobPageBundle {
+        modules::PagedResult<modules::organization::JobTitleRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+        QHash<QString, QString> divNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> JobPageBundle {
+            JobPageBundle b;
+            b.paged = modules::organization::OrganizationRepository().listJobTitlesPaged(corpId, branchId, limit, offset);
+            QStringList corpIds, branchIds, divIds;
+            for (const auto& j : b.paged.items) {
+                corpIds.append(j.corporationId);
+                branchIds.append(j.branchId);
+                divIds.append(j.divisionId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            b.divNames = lookup.resolveDivisionNames(divIds);
+            return b;
+        },
+        [this](const JobPageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& j : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(j.code));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(j.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(j.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(j.name));
+                table_->setItem(r, 4, new QTableWidgetItem(j.level));
+                table_->setItem(r, 5, new QTableWidgetItem(b.divNames.value(j.divisionId)));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void JobTitleListTab::openForm(const modules::organization::JobTitleRecord* existing) {

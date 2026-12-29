@@ -1,6 +1,7 @@
 #include "views/components/salary/detail/SalaryBatchDetailTab.h"
 
 #include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
@@ -83,9 +84,8 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
                                u"Aksi"_s},
                               3, this);
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        const int idx = (pagination_ ? pagination_->offset() : 0) + row;
-        if (idx < 0 || idx >= items_.size()) return;
-        const auto& it = items_[idx];
+        if (row < 0 || row >= items_.size()) return;
+        const auto& it = items_[row];
         emit openSlipDetailRequested(it.id, u"%1 - %2"_s.arg(it.employeeCode, it.employeeName));
     });
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -93,7 +93,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         const QModelIndex idx = table_->indexAt(pos);
         if (!idx.isValid()) return;
         table_->selectRow(idx.row());
-        const int dataRow = (pagination_ ? pagination_->offset() : 0) + idx.row();
+        const int dataRow = idx.row();
         if (dataRow < 0 || dataRow >= items_.size()) return;
         const auto& it = items_[dataRow];
         const QString itemId = it.id;
@@ -118,7 +118,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         menu.exec(table_->viewport()->mapToGlobal(pos));
     });
     pagination_ = new PaginationBar(this);
-    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { renderCurrentPage(); });
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
     root->addWidget(table_, 1);
     root->addWidget(pagination_);
 
@@ -126,56 +126,85 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
 }
 
 void SalaryBatchDetailTab::refresh() {
-    modules::salary::SalaryRepository repo;
-    if (!repo.getBatchById(batchId_, batch_)) return;
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct DetailPageBundle {
+        bool found{false};
+        modules::salary::InvoiceSalaryRecord batch;
+        modules::PagedResult<modules::salary::InvoiceSalaryItemRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [batchId = batchId_, limit, offset]() -> DetailPageBundle {
+            DetailPageBundle b;
+            modules::salary::SalaryRepository repo;
+            b.found = repo.getBatchById(batchId, b.batch);
+            if (!b.found) return b;
+            b.paged = repo.listBatchItemsPaged(batchId, limit, offset);
+            QStringList corpIds, branchIds;
+            for (const auto& it : b.paged.items) {
+                corpIds.append(it.corporationId);
+                branchIds.append(it.branchId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            return b;
+        },
+        [this](const DetailPageBundle& b) {
+            if (!b.found) return;
+            batch_ = b.batch;
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            headerLbl_->setText(
+                u"%1 — %2 (%3 karyawan)"_s.arg(batch_.batchNumber, batch_.periodLabel).arg(batch_.totalEmployees));
 
-    headerLbl_->setText(u"%1 — %2 (%3 karyawan)"_s.arg(batch_.batchNumber, batch_.periodLabel).arg(batch_.totalEmployees));
-    items_ = repo.listBatchItems(batchId_);
-    renderCurrentPage();
+            table_->setRowCount(0);
+            for (const auto& it : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(it.employeeCode));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(it.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(it.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(it.employeeName));
+                table_->setItem(r, 4, new QTableWidgetItem(it.divisionName));
+                table_->setItem(r, 5, new QTableWidgetItem(it.employeeEmail));
+                table_->setItem(r, 6, new QTableWidgetItem(it.birthDate));
+                table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.grossTotal)));
+                table_->setItem(r, 8, new QTableWidgetItem(
+                                          modules::salary::PdfSlipGenerator::formatCurrencyId(it.deductionTotal + it.taxTotal)));
+                table_->setItem(r, 9, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.takeHomePay)));
+                table_->setItem(r, 10, new QTableWidgetItem(it.emailStatus));
+
+                auto* actWidget = new QWidget(table_);
+                auto* actLayout = new QHBoxLayout(actWidget);
+                actLayout->setContentsMargins(6, 4, 6, 4);
+                actLayout->setSpacing(6);
+
+                auto* prevBtn = createIconActionBtn(MenuIconKind::Preview, u"Detail & Preview Slip"_s, actWidget);
+                auto* pdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Slip PDF"_s, actWidget);
+                auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip via Email"_s, actWidget, true);
+
+                const QString itemId = it.id;
+                const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
+                connect(prevBtn, &QPushButton::clicked, this,
+                        [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
+                connect(pdfBtn, &QPushButton::clicked, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
+                connect(sendBtn, &QPushButton::clicked, this, [this, itemId]() { onSendEmailForItem(itemId); });
+
+                actLayout->addWidget(prevBtn);
+                actLayout->addWidget(pdfBtn);
+                actLayout->addWidget(sendBtn);
+                table_->setCellWidget(r, 11, actWidget);
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void SalaryBatchDetailTab::renderCurrentPage() {
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& it = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(it.employeeCode));
-        table_->setItem(r, 1, new QTableWidgetItem(it.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(it.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(it.employeeName));
-        table_->setItem(r, 4, new QTableWidgetItem(it.divisionName));
-        table_->setItem(r, 5, new QTableWidgetItem(it.employeeEmail));
-        table_->setItem(r, 6, new QTableWidgetItem(it.birthDate));
-        table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.grossTotal)));
-        table_->setItem(r, 8, new QTableWidgetItem(
-                                  modules::salary::PdfSlipGenerator::formatCurrencyId(it.deductionTotal + it.taxTotal)));
-        table_->setItem(r, 9, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.takeHomePay)));
-        table_->setItem(r, 10, new QTableWidgetItem(it.emailStatus));
-
-        auto* actWidget = new QWidget(table_);
-        auto* actLayout = new QHBoxLayout(actWidget);
-        actLayout->setContentsMargins(6, 4, 6, 4);
-        actLayout->setSpacing(6);
-
-        auto* prevBtn = createIconActionBtn(MenuIconKind::Preview, u"Detail & Preview Slip"_s, actWidget);
-        auto* pdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Slip PDF"_s, actWidget);
-        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip via Email"_s, actWidget, true);
-
-        const QString itemId = it.id;
-        const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
-        connect(prevBtn, &QPushButton::clicked, this,
-                [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
-        connect(pdfBtn, &QPushButton::clicked, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
-        connect(sendBtn, &QPushButton::clicked, this, [this, itemId]() { onSendEmailForItem(itemId); });
-
-        actLayout->addWidget(prevBtn);
-        actLayout->addWidget(pdfBtn);
-        actLayout->addWidget(sendBtn);
-        table_->setCellWidget(r, 11, actWidget);
-    }
-    fitTableColumnsToContent(table_);
+    refresh();
 }
 
 void SalaryBatchDetailTab::onDownloadPdfForItem(const QString& itemId) {

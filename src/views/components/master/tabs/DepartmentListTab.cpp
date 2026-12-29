@@ -1,6 +1,9 @@
 #include "views/components/master/tabs/DepartmentListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 
@@ -49,20 +52,43 @@ void DepartmentListTab::setTenantContext(const QString& corpId, const QString& b
 }
 
 void DepartmentListTab::refreshData() {
-    items_ = modules::organization::OrganizationRepository().listDepartments(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& d = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(d.code));
-        table_->setItem(r, 1, new QTableWidgetItem(d.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(d.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(d.name));
-        table_->setItem(r, 4, new QTableWidgetItem(d.description));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct DeptPageBundle {
+        modules::PagedResult<modules::organization::DepartmentRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> DeptPageBundle {
+            DeptPageBundle b;
+            b.paged = modules::organization::OrganizationRepository().listDepartmentsPaged(corpId, branchId, limit, offset);
+            QStringList corpIds, branchIds;
+            for (const auto& d : b.paged.items) {
+                corpIds.append(d.corporationId);
+                branchIds.append(d.branchId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            return b;
+        },
+        [this](const DeptPageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& d : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(d.code));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(d.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(d.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(d.name));
+                table_->setItem(r, 4, new QTableWidgetItem(d.description));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void DepartmentListTab::openForm(const modules::organization::DepartmentRecord* existing) {

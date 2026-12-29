@@ -1,6 +1,9 @@
 #include "views/components/auth/tabs/RoleGroupListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/common/LookupRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/layout/controls/ToggleSwitch.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -55,21 +58,44 @@ void RoleGroupListTab::setTenantContext(const QString& corpId, const QString& br
 }
 
 void RoleGroupListTab::refreshData() {
-    items_ = modules::auth::AuthRepository().listRoles(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& ro = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(ro.code));
-        table_->setItem(r, 1, new QTableWidgetItem(ro.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(ro.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(ro.name));
-        table_->setItem(r, 4, new QTableWidgetItem(ro.description));
-        table_->setItem(r, 5, new QTableWidgetItem(ro.isSystem ? u"Ya"_s : u"Tidak"_s));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct RolePageBundle {
+        modules::PagedResult<modules::auth::RoleRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> RolePageBundle {
+            RolePageBundle b;
+            b.paged = modules::auth::AuthRepository().listRolesPaged(corpId, branchId, limit, offset);
+            QStringList corpIds, branchIds;
+            for (const auto& ro : b.paged.items) {
+                corpIds.append(ro.corporationId);
+                branchIds.append(ro.branchId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            return b;
+        },
+        [this](const RolePageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& ro : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(ro.code));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(ro.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(ro.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(ro.name));
+                table_->setItem(r, 4, new QTableWidgetItem(ro.description));
+                table_->setItem(r, 5, new QTableWidgetItem(ro.isSystem ? u"Ya"_s : u"Tidak"_s));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void RoleGroupListTab::openForm(const modules::auth::RoleRecord* existing) {

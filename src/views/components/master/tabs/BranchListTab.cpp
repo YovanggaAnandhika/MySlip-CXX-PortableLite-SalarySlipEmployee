@@ -1,6 +1,9 @@
 #include "views/components/master/tabs/BranchListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/layout/controls/ToggleSwitch.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
@@ -48,21 +51,38 @@ void BranchListTab::setTenantContext(const QString& corpId, const QString&) {
 }
 
 void BranchListTab::refreshData() {
-    items_ = modules::organization::OrganizationRepository().listBranches(corpId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& b = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(b.code));
-        table_->setItem(r, 1, new QTableWidgetItem(b.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(b.name));
-        table_->setItem(r, 3, new QTableWidgetItem(b.isHeadOffice ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 4, new QTableWidgetItem(b.email));
-        table_->setItem(r, 5, new QTableWidgetItem(b.phone));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct BranchPageBundle {
+        modules::PagedResult<modules::organization::BranchRecord> paged;
+        QHash<QString, QString> corpNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, limit, offset]() -> BranchPageBundle {
+            BranchPageBundle b;
+            b.paged = modules::organization::OrganizationRepository().listBranchesPaged(corpId, limit, offset);
+            QStringList corpIds;
+            for (const auto& br : b.paged.items) corpIds.append(br.corporationId);
+            b.corpNames = modules::common::LookupRepository().resolveCorporationNames(corpIds);
+            return b;
+        },
+        [this](const BranchPageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& br : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(br.code));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(br.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(br.name));
+                table_->setItem(r, 3, new QTableWidgetItem(br.isHeadOffice ? u"Ya"_s : u"Tidak"_s));
+                table_->setItem(r, 4, new QTableWidgetItem(br.email));
+                table_->setItem(r, 5, new QTableWidgetItem(br.phone));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void BranchListTab::openForm(const modules::organization::BranchRecord* existing) {

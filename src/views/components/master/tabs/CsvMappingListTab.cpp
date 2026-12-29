@@ -1,6 +1,9 @@
 #include "views/components/master/tabs/CsvMappingListTab.h"
 
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/layout/controls/ToggleSwitch.h"
@@ -54,23 +57,47 @@ void CsvMappingListTab::setTenantContext(const QString& corpId, const QString& b
 }
 
 void CsvMappingListTab::refreshData() {
-    items_ = modules::master::MasterConfigRepository().listCsvMappings(corpId_, branchId_);
-    table_->setRowCount(0);
-    const auto range = computePageRange(pagination_, items_.size());
-    for (int i = range.offset; i < range.end; ++i) {
-        const auto& m = items_[i];
-        const int r = table_->rowCount();
-        table_->insertRow(r);
-        table_->setItem(r, 0, new QTableWidgetItem(m.profileName));
-        table_->setItem(r, 1, new QTableWidgetItem(m.corporationName));
-        table_->setItem(r, 2, new QTableWidgetItem(m.branchName));
-        table_->setItem(r, 3, new QTableWidgetItem(m.excelColumnHeader));
-        table_->setItem(r, 4, new QTableWidgetItem(m.targetType));
-        table_->setItem(r, 5, new QTableWidgetItem(m.targetKey));
-        table_->setItem(r, 6, new QTableWidgetItem(m.isRequired ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 7, new QTableWidgetItem(m.isActive ? u"Aktif"_s : u"Nonaktif"_s));
-    }
-    fitTableColumnsToContent(table_);
+    const int limit = pagination_ ? pagination_->pageSize() : 20;
+    const int offset = pagination_ ? pagination_->offset() : 0;
+    struct MapPageBundle {
+        modules::PagedResult<modules::master::CsvColumnMappingRecord> paged;
+        QHash<QString, QString> corpNames;
+        QHash<QString, QString> branchNames;
+    };
+    core::AsyncTaskRunner::runLatest(
+        this, loadGen_,
+        [corpId = corpId_, branchId = branchId_, limit, offset]() -> MapPageBundle {
+            MapPageBundle b;
+            b.paged =
+                modules::master::MasterConfigRepository().listCsvMappingsPaged(corpId, branchId, QString(), limit, offset);
+            QStringList corpIds, branchIds;
+            for (const auto& m : b.paged.items) {
+                corpIds.append(m.corporationId);
+                branchIds.append(m.branchId);
+            }
+            modules::common::LookupRepository lookup;
+            b.corpNames = lookup.resolveCorporationNames(corpIds);
+            b.branchNames = lookup.resolveBranchNames(branchIds);
+            return b;
+        },
+        [this](const MapPageBundle& b) {
+            items_ = b.paged.items;
+            if (pagination_) pagination_->setTotalItems(b.paged.totalCount);
+            table_->setRowCount(0);
+            for (const auto& m : items_) {
+                const int r = table_->rowCount();
+                table_->insertRow(r);
+                table_->setItem(r, 0, new QTableWidgetItem(m.profileName));
+                table_->setItem(r, 1, new QTableWidgetItem(b.corpNames.value(m.corporationId)));
+                table_->setItem(r, 2, new QTableWidgetItem(b.branchNames.value(m.branchId)));
+                table_->setItem(r, 3, new QTableWidgetItem(m.excelColumnHeader));
+                table_->setItem(r, 4, new QTableWidgetItem(m.targetType));
+                table_->setItem(r, 5, new QTableWidgetItem(m.targetKey));
+                table_->setItem(r, 6, new QTableWidgetItem(m.isRequired ? u"Ya"_s : u"Tidak"_s));
+                table_->setItem(r, 7, new QTableWidgetItem(m.isActive ? u"Aktif"_s : u"Nonaktif"_s));
+            }
+            fitTableColumnsToContent(table_);
+        });
 }
 
 void CsvMappingListTab::openForm(const modules::master::CsvColumnMappingRecord* existing) {
