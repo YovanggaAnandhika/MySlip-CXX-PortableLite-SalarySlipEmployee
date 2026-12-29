@@ -177,8 +177,7 @@ void SalaryBatchListPanel::onImportCsv() {
 
     const QString initDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     const QString path = QFileDialog::getOpenFileName(
-        this, u"Pilih File Excel Gaji Karyawan"_s, initDir, u"Excel Files (*.xlsx *.xls);;All Files (*)"_s, nullptr,
-        QFileDialog::DontUseNativeDialog);
+        this, u"Pilih File Excel Gaji Karyawan"_s, initDir, u"All Files (*);;Excel Files (*.xlsx *.xls)"_s);
     if (path.isEmpty()) return;
     if (!path.endsWith(u".xlsx"_s, Qt::CaseInsensitive) && !path.endsWith(u".xls"_s, Qt::CaseInsensitive)) {
         FramelessModalDialog::notice(u"Format Tidak Didukung"_s, u"Pilih file Excel berformat .xlsx atau .xls."_s, mode_,
