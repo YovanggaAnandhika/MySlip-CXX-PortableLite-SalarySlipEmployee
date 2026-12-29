@@ -1,6 +1,7 @@
 #include "views/components/salary/detail/SalaryBatchDetailTab.h"
 
 #include "core/async/AsyncTaskRunner.h"
+#include "database/DatabaseManager.h"
 #include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
@@ -56,6 +57,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
 
     auto* previewBlankBtn = createIconActionBtn(MenuIconKind::Preview, u"Preview Contoh PDF Kosong"_s, headerBar);
     auto* blankBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Contoh PDF Kosong"_s, headerBar);
+    auto* delBtn = createIconActionBtn(MenuIconKind::Delete, u"Hapus Slip Terpilih"_s, headerBar, false, true);
     auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang"_s, headerBar);
 
     connect(previewBlankBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::openBlankSlipPreviewRequested);
@@ -74,13 +76,42 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
     });
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::refresh);
 
+    auto deleteSingleItem = [this](const QString& itemId, const QString& slipLabel) {
+        if (!FramelessModalDialog::confirm(u"Hapus Slip Gaji"_s,
+                                          u"Hapus slip gaji %1 dari batch ini?"_s.arg(slipLabel), mode_, this, true)) {
+            return;
+        }
+        auto& db = database::DatabaseManager::instance();
+        db.transaction([&]() -> database::DbResult {
+            auto r = db.execPrepared(u"DELETE FROM invoices_salaries_items WHERE id=?;"_s, {itemId});
+            if (!r.ok) return r;
+            return db.execPrepared(
+                u"UPDATE invoices_salaries SET "
+                "total_employees=(SELECT count(*) FROM invoices_salaries_items WHERE invoice_salary_id=?), "
+                "total_gross=COALESCE((SELECT sum(gross_total) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "total_ppn=COALESCE((SELECT sum(ppn_amount) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "total_take_home=COALESCE((SELECT sum(take_home_pay) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "updated_at=datetime('now') WHERE id=?;"_s,
+                {batchId_, batchId_, batchId_, batchId_, batchId_});
+        });
+        refresh();
+    };
+    connect(delBtn, &QPushButton::clicked, this, [this, deleteSingleItem]() {
+        const int r = table_->currentRow();
+        if (r < 0 || r >= items_.size()) return;
+        const auto& it = items_[r];
+        deleteSingleItem(it.id, u"%1 - %2"_s.arg(it.employeeCode, it.employeeName));
+    });
+
     previewBlankBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
         {u"salary.pdf.preview"_s, u"salary.pdf.download"_s, u"salary.view"_s}));
     blankBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s));
+    delBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.delete"_s));
 
     bar->addWidget(titleBox, 1);
     bar->addWidget(previewBlankBtn);
     bar->addWidget(blankBtn);
+    bar->addWidget(delBtn);
     bar->addWidget(refreshBtn);
     root->addWidget(headerBar);
 
@@ -95,7 +126,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         emit openSlipDetailRequested(it.id, u"%1 - %2"_s.arg(it.employeeCode, it.employeeName));
     });
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+    connect(table_, &QWidget::customContextMenuRequested, this, [this, deleteSingleItem](const QPoint& pos) {
         const QModelIndex idx = table_->indexAt(pos);
         if (!idx.isValid()) return;
         table_->selectRow(idx.row());
@@ -105,21 +136,63 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         const QString itemId = it.id;
         const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
         const QColor fg = QGuiApplication::palette().color(QPalette::Text);
+        const QColor dangerCol(u"#EF4444"_s);
 
         QMenu menu(table_);
-        auto* detailAct =
-            menu.addAction(makeMenuIcon(MenuIconKind::Preview, fg), u"Lihat Detail & Preview Slip Gaji"_s);
-        menu.addSeparator();
-        auto* pdfAct = menu.addAction(makeMenuIcon(MenuIconKind::DownloadPdf, fg),
-                                      u"Unduh Slip PDF"_s);
-        auto* sendAct = menu.addAction(makeMenuIcon(MenuIconKind::SendEmail, fg),
-                                       u"Kirim ke Email Karyawan"_s);
+        if (modules::auth::AuthService::hasAnyPermission({u"salary.pdf.preview"_s, u"salary.view"_s})) {
+            auto* detailAct =
+                menu.addAction(makeMenuIcon(MenuIconKind::Preview, fg), u"Lihat Detail & Preview Slip Gaji"_s);
+            connect(detailAct, &QAction::triggered, this,
+                    [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
+        }
+        const bool canPdf = modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s);
+        const bool canEmail = modules::auth::AuthService::hasPermission(u"salary.email.send"_s);
+        if (canPdf || canEmail) {
+            menu.addSeparator();
+            if (canPdf) {
+                auto* pdfAct = menu.addAction(makeMenuIcon(MenuIconKind::DownloadPdf, fg), u"Unduh Slip PDF"_s);
+                connect(pdfAct, &QAction::triggered, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
+            }
+            if (canEmail) {
+                auto* sendAct = menu.addAction(makeMenuIcon(MenuIconKind::SendEmail, fg), u"Kirim ke Email Karyawan"_s);
+                connect(sendAct, &QAction::triggered, this, [this, itemId]() { onSendEmailForItem(itemId); });
+            }
+        }
+        const bool canDel = modules::auth::AuthService::hasPermission(u"salary.delete"_s);
+        const bool canDelAll = modules::auth::AuthService::hasPermission(u"salary.delete_all"_s);
+        if (canDel || canDelAll) {
+            menu.addSeparator();
+            if (canDel) {
+                auto* delAct = menu.addAction(makeMenuIcon(MenuIconKind::Delete, dangerCol), u"Hapus Slip"_s);
+                connect(delAct, &QAction::triggered, this,
+                        [deleteSingleItem, itemId, slipLabel]() { deleteSingleItem(itemId, slipLabel); });
+            }
+            if (canDelAll && !items_.isEmpty()) {
+                auto* delAllAct =
+                    menu.addAction(makeMenuIcon(MenuIconKind::Delete, dangerCol), u"Hapus Semua Slip"_s);
+                connect(delAllAct, &QAction::triggered, this, [this]() {
+                    if (!FramelessModalDialog::confirm(
+                            u"Hapus Semua Slip"_s,
+                            u"Seluruh slip gaji pada batch ini akan dihapus permanen. Lanjutkan?"_s, mode_, this,
+                            true)) {
+                        return;
+                    }
+                    auto& db = database::DatabaseManager::instance();
+                    db.transaction([&]() -> database::DbResult {
+                        auto r = db.execPrepared(u"DELETE FROM invoices_salaries_items WHERE invoice_salary_id=?;"_s,
+                                                 {batchId_});
+                        if (!r.ok) return r;
+                        return db.execPrepared(
+                            u"UPDATE invoices_salaries SET total_employees=0, total_gross=0, total_ppn=0, "
+                            "total_take_home=0, updated_at=datetime('now') WHERE id=?;"_s,
+                            {batchId_});
+                    });
+                    refresh();
+                });
+            }
+        }
         menu.addSeparator();
         auto* refAct = menu.addAction(makeMenuIcon(MenuIconKind::Refresh, fg), u"Muat Ulang"_s);
-        connect(detailAct, &QAction::triggered, this,
-                [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
-        connect(pdfAct, &QAction::triggered, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
-        connect(sendAct, &QAction::triggered, this, [this, itemId]() { onSendEmailForItem(itemId); });
         connect(refAct, &QAction::triggered, this, &SalaryBatchDetailTab::refresh);
         menu.exec(table_->viewport()->mapToGlobal(pos));
     });
