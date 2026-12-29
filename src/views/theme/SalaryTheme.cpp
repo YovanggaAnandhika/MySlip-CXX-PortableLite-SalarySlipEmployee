@@ -85,6 +85,17 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
         QWidget#WorkspaceSidebar { background-color: __BG_SECONDARY__; border-right: 1px solid __BORDER__; }
         QWidget#WorkspaceFooter { background-color: __BG_SECONDARY__; border-top: 1px solid __BORDER__; }
         QWidget#PanelHeaderBar { background-color: __SURFACE__; border-bottom: 1px solid __BORDER__; }
+        QWidget#PaginationBar { background-color: __SURFACE__; border-top: 1px solid __BORDER__; }
+        QLabel#PaginationInfoLabel, QLabel#PaginationSizeLabel, QLabel#PaginationPageLabel {
+            color: __TEXT_SECONDARY__; font-size: 12px; font-weight: 500;
+        }
+        QPushButton#PaginationNavButton {
+            background-color: __SURFACE__; color: __TEXT_PRIMARY__; border: 1px solid __BORDER__;
+            border-radius: 6px; padding: 0px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px;
+        }
+        QPushButton#PaginationNavButton:hover:!disabled { background-color: __SURFACE_HOVER__; border-color: __ACCENT__; }
+        QPushButton#PaginationNavButton:disabled { opacity: 0.4; }
+        QLineEdit#PaginationPageInput { padding: 2px 4px; min-height: 24px; border-radius: 6px; font-weight: 700; }
 
         QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTextEdit, QPlainTextEdit {
             background-color: __SURFACE__;

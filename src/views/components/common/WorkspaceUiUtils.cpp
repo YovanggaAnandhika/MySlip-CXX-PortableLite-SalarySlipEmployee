@@ -1,5 +1,6 @@
 #include "views/components/common/WorkspaceUiUtils.h"
 
+#include "views/components/common/PaginationBar.h"
 #include "views/theme/HiDpiIconFactory.h"
 
 #include <QAbstractItemModel>
@@ -880,12 +881,21 @@ QWidget* createRecordDetailTab(const QString& title, const QString& subtitle,
     return root;
 }
 
+PageRange computePageRange(PaginationBar* bar, int totalItems) {
+    if (!bar) return {0, totalItems};
+    bar->setTotalItems(totalItems);
+    const int start = qBound(0, bar->offset(), totalItems);
+    const int end = qMin(totalItems, start + bar->pageSize());
+    return {start, end};
+}
+
 QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, const QString& subtitle,
                                          const QStringList& headers, int stretchCol, const QString& addTip,
                                          const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
                                          const std::function<void(int)>& onEdit,
                                          const std::function<void(int)>& onDelete,
-                                         const std::function<void(int)>& onDetail) {
+                                         const std::function<void(int)>& onDetail,
+                                         PaginationBar** outPagination) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -909,41 +919,71 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     auto* table = createCleanTable(headers, stretchCol, host);
     root->addWidget(table, 1);
 
+    auto* pg = new PaginationBar(host);
+    root->addWidget(pg);
+    if (outPagination) *outPagination = pg;
+
+    auto mapRow = [pg](int r) { return (r >= 0 && pg) ? (pg->offset() + r) : r; };
+    auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
+                             : std::function<void(int)>();
+    auto mappedDelete = onDelete ? std::function<void(int)>([onDelete, mapRow](int r) { onDelete(mapRow(r)); })
+                                 : std::function<void(int)>();
+    auto mappedDetail = onDetail ? std::function<void(int)>([onDetail, mapRow](int r) { onDetail(mapRow(r)); })
+                                 : std::function<void(int)>();
+
+    QObject::connect(pg, &PaginationBar::pageChanged, host, [onRefresh](int, int) {
+        if (onRefresh) onRefresh();
+    });
     QObject::connect(refBtn, &QPushButton::clicked, host, onRefresh);
     QObject::connect(addBtn, &QPushButton::clicked, host, onAdd);
-    QObject::connect(delBtn, &QPushButton::clicked, host, [table, onDelete]() {
-        if (table->currentRow() >= 0) onDelete(table->currentRow());
+    QObject::connect(delBtn, &QPushButton::clicked, host, [table, mappedDelete]() {
+        if (table->currentRow() >= 0 && mappedDelete) mappedDelete(table->currentRow());
     });
-    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [onEdit, onDetail](int r, int) {
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit, mappedDetail](int r, int) {
         if (r < 0) return;
-        if (onDetail) {
-            onDetail(r);
-        } else if (onEdit) {
-            onEdit(r);
+        if (mappedDetail) {
+            mappedDetail(r);
+        } else if (mappedEdit) {
+            mappedEdit(r);
         }
     });
     attachTableContextMenu(table, {.onAdd = onAdd,
-                                     .onEdit = onEdit,
-                                     .onDelete = onDelete,
+                                     .onEdit = mappedEdit,
+                                     .onDelete = mappedDelete,
                                      .onRefresh = onRefresh,
                                      .detailLabel = u"Lihat Detail & Preview"_s,
-                                     .onDetail = onDetail});
+                                     .onDetail = mappedDetail});
     return table;
 }
 
 QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
                                 const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
-                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete) {
+                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete,
+                                PaginationBar** outPagination) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     auto* table = createCleanTable(headers, stretchCol, host);
     root->addWidget(table, 1);
 
-    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [onEdit](int r, int) {
-        if (r >= 0 && onEdit) onEdit(r);
+    auto* pg = new PaginationBar(host);
+    root->addWidget(pg);
+    if (outPagination) *outPagination = pg;
+
+    auto mapRow = [pg](int r) { return (r >= 0 && pg) ? (pg->offset() + r) : r; };
+    auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
+                             : std::function<void(int)>();
+    auto mappedDelete = onDelete ? std::function<void(int)>([onDelete, mapRow](int r) { onDelete(mapRow(r)); })
+                                 : std::function<void(int)>();
+
+    QObject::connect(pg, &PaginationBar::pageChanged, host, [onRefresh](int, int) {
+        if (onRefresh) onRefresh();
     });
-    attachTableContextMenu(table, {.onAdd = onAdd, .onEdit = onEdit, .onDelete = onDelete, .onRefresh = onRefresh});
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit](int r, int) {
+        if (r >= 0 && mappedEdit) mappedEdit(r);
+    });
+    attachTableContextMenu(
+        table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh});
     return table;
 }
 

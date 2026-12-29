@@ -16,6 +16,10 @@ class QTableWidget;
 class QVBoxLayout;
 class QWidget;
 
+namespace salaryreport::views {
+class PaginationBar;
+}
+
 namespace salaryreport::views::ui_utils {
 
 enum class MenuIconKind {
@@ -84,16 +88,25 @@ QWidget* createRecordDetailTab(const QString& title, const QString& subtitle,
                                const QStringList& tableHeaders = {}, const QList<QStringList>& tableRows = {},
                                bool showSignatures = false, const QList<RecordDetailAction>& headerActions = {});
 
+struct PageRange {
+    int offset{0};
+    int end{0};
+};
+
+PageRange computePageRange(PaginationBar* bar, int totalItems);
+
 QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, const QString& subtitle,
                                          const QStringList& headers, int stretchCol, const QString& addTip,
                                          const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
                                          const std::function<void(int)>& onEdit,
                                          const std::function<void(int)>& onDelete,
-                                         const std::function<void(int)>& onDetail = {});
+                                         const std::function<void(int)>& onDetail = {},
+                                         PaginationBar** outPagination = nullptr);
 
 QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
                                 const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
-                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete);
+                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete,
+                                PaginationBar** outPagination = nullptr);
 
 QWidget* makeFieldBlock(const QString& labelText, QWidget* inputWidget, QWidget* parent, bool required = false);
 QWidget* makeToggleBlock(const QString& labelText, QWidget* toggleWidget, QWidget* parent);
