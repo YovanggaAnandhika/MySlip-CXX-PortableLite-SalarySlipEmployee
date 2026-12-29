@@ -3,7 +3,9 @@
 #include "database/DatabaseManager.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -103,8 +105,16 @@ QJsonObject FirestoreSyncEngine::buildCommitPayload(const QString& projectId, co
          }},
     });
 
-    for (const auto& entry : entries) {
+    QHash<QString, int> lastIndexByDoc;
+    for (int i = 0; i < entries.size(); ++i) {
+        const QString docName = u"%1/%2/%3"_s.arg(rootDoc, entries[i].tableName, entries[i].recordId);
+        lastIndexByDoc.insert(docName, i);
+    }
+
+    for (int i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
         const QString docName = u"%1/%2/%3"_s.arg(rootDoc, entry.tableName, entry.recordId);
+        if (lastIndexByDoc.value(docName, -1) != i) continue; // Firestore commit allows only 1 write per doc
         if (entry.op == u"DELETE"_s) {
             writes.append(QJsonObject{{u"delete"_s, docName}});
         } else {
@@ -263,6 +273,9 @@ void FirestoreSyncEngine::workerLoop() {
         if (DatabaseManager::instance().isOpen() && pendingCount() > 0) {
             const bool ok = flushOnce();
             consecutiveFailures = ok ? 0 : (consecutiveFailures + 1);
+            if (ok && pendingCount() > 0) {
+                continue; // Drain remaining batches immediately without waiting 15s
+            }
         } else {
             consecutiveFailures = 0;
         }
@@ -287,10 +300,16 @@ bool FirestoreSyncEngine::flushOnce() {
     IFirestoreTransport* transport = nullptr;
     {
         QMutexLocker lock(&mutex_);
+        if (!serviceAccount_.isConfigured()) {
+            serviceAccount_ = FirestoreConfig::loadEmbedded();
+        }
         sa = serviceAccount_;
         transport = transport_.get();
     }
-    if (!sa.isConfigured() || !transport) return false;
+    if (!sa.isConfigured() || !transport) {
+        qWarning() << "[FirestoreSync] Service account belum terkonfigurasi.";
+        return false;
+    }
 
     const QString dbSyncId = ensureDbSyncId();
     if (dbSyncId.isEmpty()) return false;
@@ -314,6 +333,7 @@ bool FirestoreSyncEngine::flushOnce() {
     QString err;
     const QString token = authClient_.getAccessToken(sa, *transport, &err);
     if (token.isEmpty()) {
+        qWarning() << "[FirestoreSync] OAuth2 token error:" << err;
         for (const auto& e : batch) {
             db.execPrepared(u"UPDATE sync_outbox SET retry_count=retry_count+1, last_error=? WHERE id=?;"_s,
                             {err, static_cast<qint64>(e.id)});
@@ -338,6 +358,7 @@ bool FirestoreSyncEngine::flushOnce() {
         const QString httpErr = !resp.error.isEmpty()
                                     ? resp.error
                                     : u"Firestore HTTP %1: %2"_s.arg(resp.statusCode).arg(QString::fromUtf8(resp.body));
+        qWarning() << "[FirestoreSync] Commit error:" << httpErr;
         for (const auto& e : batch) {
             db.execPrepared(u"UPDATE sync_outbox SET retry_count=retry_count+1, last_error=? WHERE id=?;"_s,
                             {httpErr, static_cast<qint64>(e.id)});

@@ -155,7 +155,15 @@ private slots:
         QCOMPARE(engine.pendingCount(), 0);
         QCOMPARE(mock->commitCalls, 1);
         const QJsonArray writes = mock->committedPayloads.first().value(u"writes"_s).toArray();
-        QVERIFY(writes.size() >= 4); // 1 metadata doc + 3 outbox ops
+        // 1 metadata doc + 1 deduplicated write for corp-1 (latest op = DELETE) + 1 app_settings (if any)
+        QSet<QString> writeDocNames;
+        for (const auto& w : writes) {
+            const auto wo = w.toObject();
+            const QString name = wo.contains(u"delete"_s) ? wo.value(u"delete"_s).toString()
+                                                          : wo.value(u"update"_s).toObject().value(u"name"_s).toString();
+            QVERIFY(!writeDocNames.contains(name)); // No duplicate doc writes in single Firestore commit
+            writeDocNames.insert(name);
+        }
 
         engine.resetDefaultsForTesting();
         db.close();
