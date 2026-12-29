@@ -4,6 +4,7 @@
 #include "database/DatabaseManager.h"
 #include "database/LocalDbConfig.h"
 #include "database/MigrationRunner.h"
+#include "views/components/layout/controls/ToggleSwitch.h"
 #include "views/theme/HiDpiIconFactory.h"
 
 #include <QFileDialog>
@@ -42,6 +43,40 @@ QWidget* makeCenteredStepPage(QWidget* parent, QWidget*& outContentBox) {
     outer->addLayout(row);
     outer->addStretch(1);
     return page;
+}
+
+struct PasswordStrengthInfo {
+    int score{0}; // 0..4
+    bool isWeak{true};
+    QString label;
+    QString colorHex;
+};
+
+PasswordStrengthInfo evaluatePasswordStrength(const QString& pass) {
+    if (pass.isEmpty()) return {0, true, {}, {}};
+    if (pass.size() < 4) return {1, true, u"Terlalu Pendek"_s, u"#EF4444"_s};
+
+    bool hasUpper = false;
+    bool hasLower = false;
+    bool hasDigit = false;
+    bool hasSymbol = false;
+    for (const QChar ch : pass) {
+        if (ch.isUpper()) hasUpper = true;
+        else if (ch.isLower()) hasLower = true;
+        else if (ch.isDigit()) hasDigit = true;
+        else hasSymbol = true;
+    }
+
+    int score = 0;
+    if (pass.size() >= 8) ++score;
+    if (pass.size() >= 12) ++score;
+    if (hasUpper && hasLower) ++score;
+    if (hasDigit || hasSymbol) ++score;
+
+    if (score <= 1) return {1, true, u"Lemah"_s, u"#EF4444"_s};
+    if (score == 2) return {2, true, u"Kurang Kuat"_s, u"#D97706"_s};
+    if (score == 3) return {3, false, u"Kuat"_s, u"#16A34A"_s};
+    return {4, false, u"Sangat Kuat"_s, u"#16A34A"_s};
 }
 
 } // namespace
@@ -171,6 +206,38 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbPassEdit_->setPlaceholderText(u"Minimal 4 karakter (wajib)"_s);
     attachPasswordToggle(dbPassEdit_);
     p2Lay->addWidget(dbPassEdit_);
+
+    // Real-time password strength indicator
+    strengthWrap_ = new QWidget(box2);
+    strengthWrap_->setVisible(false);
+    auto* strLay = new QHBoxLayout(strengthWrap_);
+    strLay->setContentsMargins(0, 2, 0, 2);
+    strLay->setSpacing(6);
+    for (int i = 0; i < 4; ++i) {
+        strengthSegs_[i] = new QWidget(strengthWrap_);
+        strengthSegs_[i]->setFixedHeight(5);
+        strLay->addWidget(strengthSegs_[i], 1);
+    }
+    strengthLbl_ = new QLabel(strengthWrap_);
+    strengthLbl_->setMinimumWidth(84);
+    strengthLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    strLay->addWidget(strengthLbl_);
+    p2Lay->addWidget(strengthWrap_);
+
+    // Modern toggle switch to approve weak / kurang kuat passphrase
+    weakApproveRow_ = new QWidget(box2);
+    weakApproveRow_->setObjectName(u"WeakPassApproveRow"_s);
+    weakApproveRow_->setVisible(false);
+    auto* weakLay = new QHBoxLayout(weakApproveRow_);
+    weakLay->setContentsMargins(12, 8, 12, 8);
+    weakLay->setSpacing(10);
+    weakApproveSwitch_ = new ToggleSwitch(weakApproveRow_);
+    weakApproveSwitch_->setObjectName(u"WeakPassApproveSwitch"_s);
+    auto* weakLbl = new QLabel(u"Setujui penggunaan password lemah"_s, weakApproveRow_);
+    weakLbl->setStyleSheet(u"font-size: 12.5px; font-weight: 600;"_s);
+    weakLay->addWidget(weakApproveSwitch_);
+    weakLay->addWidget(weakLbl, 1);
+    p2Lay->addWidget(weakApproveRow_);
     p2Lay->addSpacing(4);
 
     auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, box2);
@@ -182,6 +249,23 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
     attachPasswordToggle(dbPassConfirmEdit_);
     p2Lay->addWidget(dbPassConfirmEdit_);
+
+    // Modern green match indicator
+    matchIndicator_ = new QWidget(box2);
+    matchIndicator_->setObjectName(u"PassMatchIndicator"_s);
+    matchIndicator_->setVisible(false);
+    auto* matchLay = new QHBoxLayout(matchIndicator_);
+    matchLay->setContentsMargins(10, 6, 10, 6);
+    matchLay->setSpacing(8);
+    matchDot_ = new QWidget(matchIndicator_);
+    matchDot_->setFixedSize(8, 8);
+    matchLbl_ = new QLabel(matchIndicator_);
+    matchLay->addWidget(matchDot_);
+    matchLay->addWidget(matchLbl_, 1);
+    p2Lay->addWidget(matchIndicator_);
+
+    connect(dbPassEdit_, &QLineEdit::textChanged, this, &InitialSetupPage::updatePasswordFeedback);
+    connect(dbPassConfirmEdit_, &QLineEdit::textChanged, this, &InitialSetupPage::updatePasswordFeedback);
 
     connect(dbPassEdit_, &QLineEdit::returnPressed, this, [this]() {
         if (dbPassConfirmEdit_->text().isEmpty()) {
@@ -325,6 +409,61 @@ void InitialSetupPage::updateStepVisuals() {
     if (backBtn_) backBtn_->setVisible(step == 1);
     if (nextBtn_) nextBtn_->setVisible(step == 0);
     if (submitBtn_) submitBtn_->setVisible(step == 1);
+    updatePasswordFeedback();
+}
+
+void InitialSetupPage::updatePasswordFeedback() {
+    if (!dbPassEdit_ || !dbPassConfirmEdit_) return;
+    const auto c = SalaryTheme::colors(mode_);
+    const QString pass = dbPassEdit_->text();
+    const QString confirm = dbPassConfirmEdit_->text();
+    const auto st = evaluatePasswordStrength(pass);
+
+    if (pass.isEmpty()) {
+        strengthWrap_->setVisible(false);
+        weakApproveRow_->setVisible(false);
+        weakApproveSwitch_->setChecked(false, false);
+    } else {
+        strengthWrap_->setVisible(true);
+        for (int i = 0; i < 4; ++i) {
+            const QString segCol = (i < st.score) ? st.colorHex : c.border.name();
+            strengthSegs_[i]->setStyleSheet(
+                u"background-color: %1; border-radius: 2px;"_s.arg(segCol));
+        }
+        strengthLbl_->setText(st.label);
+        strengthLbl_->setStyleSheet(
+            u"color: %1; font-size: 12px; font-weight: 700;"_s.arg(st.colorHex));
+
+        if (st.isWeak) {
+            weakApproveRow_->setVisible(true);
+            weakApproveRow_->setStyleSheet(
+                u"QWidget#WeakPassApproveRow { background-color: %1; border: 1px solid %2; border-radius: 8px; }"_s
+                    .arg(c.surface.name(), c.border.name()));
+        } else {
+            weakApproveRow_->setVisible(false);
+            weakApproveSwitch_->setChecked(false, false);
+        }
+    }
+
+    if (confirm.isEmpty()) {
+        matchIndicator_->setVisible(false);
+    } else if (pass == confirm) {
+        matchIndicator_->setVisible(true);
+        matchIndicator_->setStyleSheet(
+            u"QWidget#PassMatchIndicator { background-color: rgba(22, 163, 74, 0.10); "
+            "border: 1px solid rgba(22, 163, 74, 0.35); border-radius: 6px; }"_s);
+        matchDot_->setStyleSheet(u"background-color: #16A34A; border-radius: 4px;"_s);
+        matchLbl_->setText(u"Passphrase cocok"_s);
+        matchLbl_->setStyleSheet(u"color: #16A34A; font-size: 12px; font-weight: 700;"_s);
+    } else {
+        matchIndicator_->setVisible(true);
+        matchIndicator_->setStyleSheet(
+            u"QWidget#PassMatchIndicator { background-color: rgba(220, 38, 38, 0.08); "
+            "border: 1px solid rgba(220, 38, 38, 0.30); border-radius: 6px; }"_s);
+        matchDot_->setStyleSheet(u"background-color: #DC2626; border-radius: 4px;"_s);
+        matchLbl_->setText(u"Passphrase belum sama"_s);
+        matchLbl_->setStyleSheet(u"color: #DC2626; font-size: 12px; font-weight: 600;"_s);
+    }
 }
 
 void InitialSetupPage::goToStep(int step) {
@@ -344,6 +483,7 @@ void InitialSetupPage::refreshFromConfig() {
                                                             : cfg.sqlitePath);
     dbPassEdit_->clear();
     dbPassConfirmEdit_->clear();
+    if (weakApproveSwitch_) weakApproveSwitch_->setChecked(false, false);
     errorLbl_->clear();
     errorLbl_->setVisible(false);
     progressBar_->setVisible(false);
@@ -376,6 +516,12 @@ void InitialSetupPage::onCreateSetup() {
     }
     if (pass.size() < 4) {
         errorLbl_->setText(u"Passphrase wajib diisi minimal 4 karakter."_s);
+        errorLbl_->setVisible(true);
+        return;
+    }
+    if (evaluatePasswordStrength(pass).isWeak && (!weakApproveSwitch_ || !weakApproveSwitch_->isChecked())) {
+        errorLbl_->setText(
+            u"Passphrase masih lemah atau kurang kuat. Perkuat passphrase atau aktifkan persetujuan password lemah."_s);
         errorLbl_->setVisible(true);
         return;
     }

@@ -13,6 +13,8 @@ class QStackedWidget;
 
 namespace salaryreport::views {
 
+class ToggleSwitch;
+
 class InitialSetupPage : public QWidget {
     Q_OBJECT
 public:
@@ -30,6 +32,7 @@ private slots:
     void goToStep(int step);
     void onNextFromPath();
     void onCreateSetup();
+    void updatePasswordFeedback();
 
 private:
     void updateStepVisuals();
@@ -44,6 +47,14 @@ private:
     QLineEdit* dbPathEdit_{nullptr};
     QLineEdit* dbPassEdit_{nullptr};
     QLineEdit* dbPassConfirmEdit_{nullptr};
+    QWidget* strengthWrap_{nullptr};
+    QWidget* strengthSegs_[4]{nullptr, nullptr, nullptr, nullptr};
+    QLabel* strengthLbl_{nullptr};
+    QWidget* weakApproveRow_{nullptr};
+    ToggleSwitch* weakApproveSwitch_{nullptr};
+    QWidget* matchIndicator_{nullptr};
+    QWidget* matchDot_{nullptr};
+    QLabel* matchLbl_{nullptr};
     QProgressBar* progressBar_{nullptr};
     QLabel* errorLbl_{nullptr};
     QPushButton* backBtn_{nullptr};
