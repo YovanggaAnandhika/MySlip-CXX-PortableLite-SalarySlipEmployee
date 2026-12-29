@@ -37,7 +37,7 @@ if(APPLE)
         "/usr/local/opt/qt"
     )
     set(ENV{PKG_CONFIG_PATH}
-        "/opt/homebrew/opt/sqlcipher/lib/pkgconfig:/opt/homebrew/opt/qpdf/lib/pkgconfig:/opt/homebrew/opt/curl/lib/pkgconfig:/opt/homebrew/opt/openssl@3/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
+        "/opt/homebrew/opt/sqlcipher/lib/pkgconfig:/opt/homebrew/opt/qpdf/lib/pkgconfig:/opt/homebrew/opt/libzip/lib/pkgconfig:/opt/homebrew/opt/curl/lib/pkgconfig:/opt/homebrew/opt/openssl@3/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network Gui Svg)
@@ -48,6 +48,7 @@ find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(SQLCIPHER REQUIRED IMPORTED_TARGET sqlcipher)
 pkg_check_modules(QPDF REQUIRED IMPORTED_TARGET libqpdf)
+pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
 
 file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h"
@@ -93,6 +94,7 @@ target_link_libraries(salaryreport_core PUBLIC
     CURL::libcurl
     PkgConfig::SQLCIPHER
     PkgConfig::QPDF
+    PkgConfig::LIBZIP
 )
 
 target_precompile_headers(salaryreport_core PRIVATE
