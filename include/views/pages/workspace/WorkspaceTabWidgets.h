@@ -26,7 +26,7 @@ protected:
 
 private:
     void paintTab(QPainter& painter, int index);
-    ThemeColors colors_{SalaryTheme::colors(ThemeMode::Dark)};
+    ThemeColors colors_{SalaryTheme::colors(ThemeMode::Light)};
 };
 
 class WorkspaceEmptyState : public QWidget {
@@ -67,7 +67,7 @@ private:
     QStackedWidget* stack_{nullptr};
     QWidget* emptyOverlay_{nullptr};
     bool isEmpty_{true};
-    ThemeColors colors_{SalaryTheme::colors(ThemeMode::Dark)};
+    ThemeColors colors_{SalaryTheme::colors(ThemeMode::Light)};
 };
 
 class TabWheelScrollFilter final : public QObject {

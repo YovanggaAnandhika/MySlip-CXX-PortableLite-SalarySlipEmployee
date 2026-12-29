@@ -32,7 +32,7 @@ private slots:
     void onLoginClicked();
 
 private:
-    ThemeMode mode_{ThemeMode::Dark};
+    ThemeMode mode_{ThemeMode::Light};
     LocalConfigDrawer* drawer_{nullptr};
     QLabel* dbStatusLbl_{nullptr};
     QLineEdit* usernameEdit_{nullptr};

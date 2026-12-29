@@ -57,7 +57,7 @@ private:
     void showTabContextMenu(const QPoint& pos);
     QWidget* createModuleWidget(int moduleIdx);
 
-    ThemeMode mode_{ThemeMode::Dark};
+    ThemeMode mode_{ThemeMode::Light};
     modules::auth::SessionRecord session_;
     QString activeCorpId_;
     QString activeBranchId_;

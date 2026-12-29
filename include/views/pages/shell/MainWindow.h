@@ -25,7 +25,7 @@ private:
     void toggleTheme();
     void tryAutoOpenDatabase();
 
-    ThemeMode mode_{ThemeMode::Dark};
+    ThemeMode mode_{ThemeMode::Light};
     QStackedWidget* stack_{nullptr};
     LoginPage* loginPage_{nullptr};
     InitialSetupPage* initialSetupPage_{nullptr};
