@@ -29,8 +29,8 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
     : QWidget(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createStandardListScaffold(
         this, u"Karyawan & Akun"_s,
-        u"Kelola data karyawan, email slip PDF, tanggal lahir (DDMMYYYY) & role (2× klik / klik kanan)"_s,
-        {u"ID Karyawan"_s, u"Nama Lengkap"_s, u"Email Slip Gaji"_s, u"Tgl Lahir (PDF)"_s, u"Divisi"_s, u"Jabatan"_s, u"Role"_s},
+        u"Data karyawan, email slip, tanggal lahir & role"_s,
+        {u"ID Karyawan"_s, u"Nama Lengkap"_s, u"Email Slip Gaji"_s, u"Tgl Lahir"_s, u"Divisi"_s, u"Jabatan"_s, u"Role"_s},
         1, u"Tambah Karyawan Baru"_s, [this]() { refresh(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -87,7 +87,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     auto* nameE = new QLineEdit(isEdit ? existing->fullName : QString(), f.body);
     auto* emailE = new QLineEdit(isEdit ? existing->email : QString(), f.body);
     auto* birthE = new QLineEdit(isEdit ? existing->birthDate : QString(), f.body);
-    birthE->setPlaceholderText(u"YYYY-MM-DD (Password PDF = DDMMYYYY)"_s);
+    birthE->setPlaceholderText(u"YYYY-MM-DD"_s);
     auto* passE = new QLineEdit(f.body);
     passE->setPlaceholderText(isEdit ? u"Kosongkan jika tidak mengubah password"_s : u"Password login akun"_s);
     attachPasswordToggle(passE);
@@ -129,15 +129,15 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     auto* activeSwitch = new ToggleSwitch(f.body);
     activeSwitch->setChecked(isEdit ? existing->isActive : true, false);
 
-    f.grid->addWidget(makeFieldBlock(u"ID Karyawan (NIP)"_s, empCodeE, f.body, true), 0, 0);
+    f.grid->addWidget(makeFieldBlock(u"ID Karyawan"_s, empCodeE, f.body, true), 0, 0);
     f.grid->addWidget(makeFieldBlock(u"Username"_s, userE, f.body, true), 0, 1);
     f.grid->addWidget(makeFieldBlock(u"Nama Lengkap"_s, nameE, f.body, true), 1, 0);
     f.grid->addWidget(makeFieldBlock(u"Email Tujuan Slip Gaji"_s, emailE, f.body, true), 1, 1);
-    f.grid->addWidget(makeFieldBlock(u"Tanggal Lahir (YYYY-MM-DD)"_s, birthE, f.body, true), 2, 0);
+    f.grid->addWidget(makeFieldBlock(u"Tanggal Lahir"_s, birthE, f.body, true), 2, 0);
     f.grid->addWidget(makeFieldBlock(u"Password Login"_s, passE, f.body, !isEdit), 2, 1);
     f.grid->addWidget(makeFieldBlock(u"Departemen"_s, deptSuggest, f.body), 3, 0);
     f.grid->addWidget(makeFieldBlock(u"Divisi"_s, divSuggest, f.body), 3, 1);
-    f.grid->addWidget(makeFieldBlock(u"Jabatan (Job Title)"_s, jobSuggest, f.body), 4, 0);
+    f.grid->addWidget(makeFieldBlock(u"Jabatan"_s, jobSuggest, f.body), 4, 0);
     f.grid->addWidget(makeFieldBlock(u"Role Hak Akses"_s, roleSuggest, f.body), 4, 1);
     f.grid->addWidget(makeToggleBlock(u"Status Akun Aktif"_s, activeSwitch, f.body), 5, 0);
 
@@ -196,7 +196,7 @@ RoleListPage::RoleListPage(const QString& corpId, const QString& branchId, Theme
     : QWidget(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createStandardListScaffold(
         this, u"Role & Daftar Permission"_s,
-        u"Kelola role hak akses dan matrix permission (2× klik atau klik kanan untuk ubah)"_s,
+        u"Role hak akses & daftar permission"_s,
         {u"Kode Role"_s, u"Nama Role"_s, u"Deskripsi"_s, u"System?"_s}, 2, u"Tambah Role Baru"_s,
         [this]() { refresh(); }, [this]() { openForm(nullptr); },
         [this](int r) {
@@ -233,7 +233,7 @@ void RoleListPage::openForm(const modules::auth::RoleRecord* existing) {
     const QString key = isEdit ? u"role:edit:%1"_s.arg(existing->id) : u"role:new"_s;
     const QString title = isEdit ? u"Edit Role: %1"_s.arg(existing->code) : u"Tambah Role Baru"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Atur role dan daftar izin (accounts_permissions_lists)"_s,
+    auto f = createFormTabScaffold(host, title, u"Role dan daftar izin akses"_s,
                                    isEdit ? u"SIMPAN PERUBAHAN ROLE"_s : u"SIMPAN ROLE BARU"_s);
 
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
@@ -243,7 +243,7 @@ void RoleListPage::openForm(const modules::auth::RoleRecord* existing) {
     f.grid->addWidget(makeFieldBlock(u"Nama Role"_s, nameE, f.body, true), 0, 1);
     f.grid->addWidget(makeFieldBlock(u"Deskripsi"_s, descE, f.body), 1, 0, 1, 2);
 
-    auto* permTitle = new QLabel(u"Daftar Permission (accounts_permissions_lists)"_s, f.body);
+    auto* permTitle = new QLabel(u"Daftar Permission"_s, f.body);
     permTitle->setObjectName(u"FormFieldLabel"_s);
     f.bodyLayout->addWidget(permTitle);
 
@@ -316,7 +316,7 @@ SessionListPage::SessionListPage(const QString& corpId, const QString& branchId,
     auto* bar = new QHBoxLayout(headerBar);
     bar->setContentsMargins(20, 12, 20, 12);
     bar->addWidget(createPanelTitleBlock(u"Sesi Login Aktif"_s,
-                                         u"Monitoring perangkat dan sesi aktif pengguna (accounts_sessions)"_s, headerBar),
+                                         u"Monitoring perangkat dan sesi aktif pengguna"_s, headerBar),
                    1);
     auto* refBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang"_s, headerBar);
     connect(refBtn, &QPushButton::clicked, this, &SessionListPage::refresh);

@@ -23,7 +23,7 @@ SmtpConfigPanel::SmtpConfigPanel(const QString& corpId, const QString& branchId,
     : QWidget(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createStandardListScaffold(
         this, u"Konfigurasi Server SMTP"_s,
-        u"Atur profil email pengirim slip gaji karyawan (2× klik atau klik kanan untuk ubah/hapus)"_s,
+        u"Profil email pengirim slip gaji"_s,
         {u"Nama Profil"_s, u"Host"_s, u"Port"_s, u"Enkripsi"_s, u"From Email"_s, u"Default?"_s}, 4,
         u"Tambah Profil SMTP Baru"_s, [this]() { refresh(); }, [this]() { openSmtpFormTab(nullptr); },
         [this](int r) {
@@ -72,7 +72,7 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
 
     auto* formHost = new QWidget();
     auto f = createFormTabScaffold(formHost, tabTitle,
-                                   u"Konfigurasi host, port, enkripsi TLS/SSL, serta kredensial akun SMTP"_s,
+                                   u"Konfigurasi koneksi dan identitas pengirim SMTP"_s,
                                    isEdit ? u"SIMPAN PERUBAHAN SMTP"_s : u"SIMPAN PROFIL SMTP"_s);
 
     auto* nameE = new QLineEdit(isEdit ? existing->name : u"SMTP HRD"_s, f.body);
@@ -99,10 +99,10 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
     f.grid->addWidget(makeFieldBlock(u"Enkripsi"_s, encC, f.body, true), 1, 1);
     f.grid->addWidget(makeFieldBlock(u"Username SMTP"_s, userE, f.body), 2, 0);
     f.grid->addWidget(makeFieldBlock(u"Password / App Password"_s, passE, f.body), 2, 1);
-    f.grid->addWidget(makeFieldBlock(u"Nama Pengirim (From Name)"_s, fromNameE, f.body), 3, 0);
-    f.grid->addWidget(makeFieldBlock(u"Email Pengirim (From Email)"_s, fromEmailE, f.body, true), 3, 1);
+    f.grid->addWidget(makeFieldBlock(u"Nama Pengirim"_s, fromNameE, f.body), 3, 0);
+    f.grid->addWidget(makeFieldBlock(u"Email Pengirim"_s, fromEmailE, f.body, true), 3, 1);
     f.grid->addWidget(makeFieldBlock(u"Reply-To"_s, replyToE, f.body), 4, 0);
-    f.grid->addWidget(makeToggleBlock(u"Jadikan Profil SMTP Utama (Default)"_s, defSwitch, f.body), 4, 1);
+    f.grid->addWidget(makeToggleBlock(u"Profil Utama"_s, defSwitch, f.body), 4, 1);
 
     const QString existId = isEdit ? existing->id : QString();
     QPointer<SmtpConfigPanel> self(this);
