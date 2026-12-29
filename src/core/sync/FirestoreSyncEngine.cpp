@@ -50,6 +50,8 @@ QJsonValue toFirestoreValue(const QJsonValue& val) {
     return QJsonObject{{u"stringValue"_s, val.toString()}};
 }
 
+bool isLocalRowDifferent(DatabaseManager& db, const QString& tbl, const QString& recId, const QVariantMap& fields);
+
 } // namespace
 
 FirestoreSyncEngine& FirestoreSyncEngine::instance() {
@@ -559,30 +561,7 @@ bool FirestoreSyncEngine::pullOnce() {
 
                 const QString sql = u"INSERT INTO \"%1\"(%2) VALUES(%3) ON CONFLICT%4 DO UPDATE SET %5;"_s.arg(
                     tbl, cols.join(u", "_s), placeholders.join(u", "_s), conflictTarget, updateSets.join(u", "_s));
-                bool changed = true;
-                if (tbl != u"accounts_role"_s && tbl != u"accounts_role_permissions"_s && tbl != u"app_settings"_s) {
-                    db.query(u"SELECT * FROM \"%1\" WHERE id=? LIMIT 1;"_s.arg(tbl), {doc.recordId},
-                             [&](sqlite3_stmt* s) {
-                                 changed = false;
-                                 const int sc = sqlite3_column_count(s);
-                                 for (int c = 0; c < sc; ++c) {
-                                     const QString cn = QString::fromUtf8(sqlite3_column_name(s, c));
-                                     if (!doc.fields.contains(cn)) continue;
-                                     const QVariant rv = doc.fields.value(cn);
-                                     const int ct = sqlite3_column_type(s, c);
-                                     if (ct == SQLITE_NULL) {
-                                         if (!rv.isNull() && rv.isValid()) { changed = true; break; }
-                                     } else if (ct == SQLITE_INTEGER) {
-                                         if (rv.toLongLong() != sqlite3_column_int64(s, c)) { changed = true; break; }
-                                     } else if (ct == SQLITE_FLOAT) {
-                                         if (rv.toDouble() != sqlite3_column_double(s, c)) { changed = true; break; }
-                                     } else {
-                                         if (rv.toString() != DatabaseManager::colText(s, c)) { changed = true; break; }
-                                     }
-                                 }
-                             });
-                }
-                if (!changed) continue;
+                if (!isLocalRowDifferent(db, tbl, doc.recordId, doc.fields)) continue;
 
                 auto r = db.execPrepared(sql, params);
                 if (!r.ok) return r;
@@ -695,6 +674,52 @@ QVector<QByteArray> extractCompleteJsonObjects(QByteArray& buffer) {
     return objects;
 }
 
+bool isAllowedListenTable(const QString& tbl) {
+    for (const char* allowed : kListenTables) {
+        if (tbl == QLatin1String(allowed)) return true;
+    }
+    return false;
+}
+
+bool isLocalRowDifferent(DatabaseManager& db, const QString& tbl, const QString& recId, const QVariantMap& fields) {
+    if (tbl == u"accounts_role"_s || tbl == u"accounts_role_permissions"_s || tbl == u"app_settings"_s) {
+        return true;
+    }
+    bool differs = true;
+    db.query(u"SELECT * FROM \"%1\" WHERE id=? LIMIT 1;"_s.arg(tbl), {recId}, [&](sqlite3_stmt* s) {
+        differs = false;
+        const int sc = sqlite3_column_count(s);
+        for (int c = 0; c < sc; ++c) {
+            const QString cn = QString::fromUtf8(sqlite3_column_name(s, c));
+            if (!fields.contains(cn)) continue;
+            const QVariant rv = fields.value(cn);
+            const int ct = sqlite3_column_type(s, c);
+            if (ct == SQLITE_NULL) {
+                if (!rv.isNull() && rv.isValid()) {
+                    differs = true;
+                    break;
+                }
+            } else if (ct == SQLITE_INTEGER) {
+                if (rv.toLongLong() != sqlite3_column_int64(s, c)) {
+                    differs = true;
+                    break;
+                }
+            } else if (ct == SQLITE_FLOAT) {
+                if (rv.toDouble() != sqlite3_column_double(s, c)) {
+                    differs = true;
+                    break;
+                }
+            } else {
+                if (rv.toString() != DatabaseManager::colText(s, c)) {
+                    differs = true;
+                    break;
+                }
+            }
+        }
+    });
+    return differs;
+}
+
 } // namespace
 
 QByteArray FirestoreSyncEngine::buildListenPayload(const QString& projectId, const QString& dbSyncId,
@@ -751,7 +776,7 @@ bool FirestoreSyncEngine::applyListenResponse(const QJsonObject& respObj) {
         if (slash <= 0) return false;
         outTable = rel.left(slash);
         outRecId = rel.mid(slash + 1);
-        return !outTable.isEmpty() && !outRecId.isEmpty();
+        return isAllowedListenTable(outTable) && !outRecId.isEmpty();
     };
 
     bool changed = false;
@@ -789,6 +814,7 @@ bool FirestoreSyncEngine::applyListenResponse(const QJsonObject& respObj) {
             else if (tbl == u"accounts_role_permissions"_s) conflictTarget = u"(\"role_id\", \"permission_id\")"_s;
             else if (tbl == u"app_settings"_s) conflictTarget = u"(\"key\")"_s;
 
+            if (!isLocalRowDifferent(db, tbl, recId, fields)) return {true, {}};
             const QString sql = u"INSERT INTO \"%1\"(%2) VALUES(%3) ON CONFLICT%4 DO UPDATE SET %5;"_s.arg(
                 tbl, cols.join(u", "_s), placeholders.join(u", "_s), conflictTarget, updateSets.join(u", "_s));
             auto r = db.execPrepared(sql, params);
