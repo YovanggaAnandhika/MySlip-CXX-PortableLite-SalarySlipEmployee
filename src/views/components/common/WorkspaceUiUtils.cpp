@@ -218,10 +218,12 @@ QTabBar* createSubTabBar(const QStringList& labels, QWidget* parent, QWidget** o
     bar->setElideMode(Qt::ElideNone);
     bar->setDrawBase(false);
     bar->setUsesScrollButtons(true);
+    bar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     for (const auto& lbl : labels) {
         bar->addTab(lbl);
     }
-    row->addWidget(bar, 1);
+    row->addWidget(bar, 0, Qt::AlignLeft);
+    row->addStretch(1);
     if (outWrapper) *outWrapper = wrap;
     return bar;
 }

@@ -20,6 +20,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void tabLayoutChange() override;
 
 private:
     void paintTab(QPainter& painter, int index);

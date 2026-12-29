@@ -28,6 +28,14 @@ void WorkspaceTabBar::setThemeColors(const ThemeColors& colors) {
     update();
 }
 
+void WorkspaceTabBar::tabLayoutChange() {
+    QTabBar::tabLayoutChange();
+    const int targetW = qMax(1, sizeHint().width());
+    if (width() != targetW) {
+        setFixedWidth(targetW);
+    }
+}
+
 void WorkspaceTabBar::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event)
     QPainter painter(this);
@@ -226,8 +234,10 @@ void WorkspaceTabWidget::setThemeMode(ThemeMode mode) {
     colors_ = SalaryTheme::colors(mode);
     if (bar_) bar_->setThemeColors(colors_);
     if (tabScroll_) {
-        tabScroll_->setStyleSheet(u"QScrollArea { background-color: %1; border-bottom: 1px solid %2; }"_s.arg(
-            colors_.bgSecondary.name(), colors_.border.name()));
+        tabScroll_->setStyleSheet(
+            u"QScrollArea { background-color: %1; border: none; border-bottom: 1px solid %2; } "
+            u"QScrollArea > QWidget#qt_scrollarea_viewport { background-color: %1; border: none; }"_s.arg(
+                colors_.bgSecondary.name(), colors_.border.name()));
     }
 }
 
@@ -258,10 +268,11 @@ void WorkspaceTabWidget::resizeEvent(QResizeEvent* event) {
 }
 
 void WorkspaceTabWidget::syncTabBarWidth() {
-    if (!bar_ || !tabScroll_) return;
-    const int contentW = bar_->sizeHint().width();
-    const int vpW = tabScroll_->viewport()->width();
-    bar_->setFixedWidth(qMax(contentW, vpW));
+    if (!bar_) return;
+    const int targetW = qMax(1, bar_->sizeHint().width());
+    if (bar_->width() != targetW) {
+        bar_->setFixedWidth(targetW);
+    }
 }
 
 TabWheelScrollFilter::TabWheelScrollFilter(QScrollArea* scrollArea)
@@ -270,7 +281,8 @@ TabWheelScrollFilter::TabWheelScrollFilter(QScrollArea* scrollArea)
 bool TabWheelScrollFilter::eventFilter(QObject* watched, QEvent* event) {
     if (watched == scrollArea_->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
         if (auto* bar = qobject_cast<QTabBar*>(scrollArea_->widget())) {
-            bar->setFixedWidth(qMax(bar->sizeHint().width(), scrollArea_->viewport()->width()));
+            const int targetW = qMax(1, bar->sizeHint().width());
+            if (bar->width() != targetW) bar->setFixedWidth(targetW);
         }
     }
     if (event->type() == QEvent::Wheel && scrollArea_) {
