@@ -5,6 +5,7 @@
 #include "modules/auth/AuthRepository.h"
 #include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
+#include "modules/master/MasterConfigRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
@@ -15,6 +16,7 @@
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/dialogs/salary/SendEmailConfirmDialog.h"
 
+#include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -25,6 +27,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QSet>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <cmath>
@@ -407,6 +410,8 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
         modules::salary::InvoiceSalaryItemRecord existing;
         QVector<modules::auth::AccountRecord> accounts;
         QHash<QString, QString> divisionNames;
+        QVector<modules::master::SalaryComponentRecord> masterComponents;
+        QVector<modules::master::TaxConfigRecord> masterTaxes;
     };
 
     const QString corpId = batch_.corporationId;
@@ -427,6 +432,9 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
                 if (!acc.divisionId.isEmpty()) divIds.append(acc.divisionId);
             }
             out.divisionNames = modules::common::LookupRepository().resolveDivisionNames(divIds);
+            modules::master::MasterConfigRepository masterRepo;
+            out.masterComponents = masterRepo.listSalaryComponents(corpId, branchId);
+            out.masterTaxes = masterRepo.listTaxConfigs(corpId, branchId);
             return out;
         },
         [this, existingItemId, batchId](const SlipFormSeed& seed) {
@@ -441,8 +449,7 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
             const QString tabKey =
                 isEdit ? u"form:salary_item:%1"_s.arg(ex.id) : u"form:salary_item:new:%1"_s.arg(batchId);
             const QString title = isEdit ? u"Edit Slip: %1"_s.arg(ex.employeeName) : u"Tambah Slip Karyawan Manual"_s;
-            const QString subtitle =
-                u"Batch %1 — %2"_s.arg(batch_.batchNumber, batch_.periodLabel);
+            const QString subtitle = u"Batch %1 — %2"_s.arg(batch_.batchNumber, batch_.periodLabel);
 
             auto* host = new QWidget(this);
             auto ui = createFormTabScaffold(host, title, subtitle, isEdit ? u"Simpan Perubahan"_s : u"Simpan Slip"_s);
@@ -487,35 +494,6 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
             attSpin->setDecimals(1);
             attSpin->setValue(isEdit ? ex.attendanceDays : 22.0);
 
-            auto* grossEdit = new QLineEdit(host);
-            attachCurrencyGrouping(grossEdit);
-            grossEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.grossTotal))));
-
-            auto* dedEdit = new QLineEdit(host);
-            attachCurrencyGrouping(dedEdit);
-            dedEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.deductionTotal))));
-
-            auto* taxEdit = new QLineEdit(host);
-            attachCurrencyGrouping(taxEdit);
-            taxEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.taxTotal))));
-
-            auto* ppnEdit = new QLineEdit(host);
-            attachCurrencyGrouping(ppnEdit);
-            ppnEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.ppnTotal))));
-
-            auto* takeHomeEdit = new QLineEdit(host);
-            takeHomeEdit->setReadOnly(true);
-            auto updateTakeHome = [grossEdit, dedEdit, taxEdit, ppnEdit, takeHomeEdit]() {
-                const double thp = parseGroupedCurrency(grossEdit->text()) - parseGroupedCurrency(dedEdit->text()) -
-                                   parseGroupedCurrency(taxEdit->text()) - parseGroupedCurrency(ppnEdit->text());
-                takeHomeEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(thp))));
-            };
-            updateTakeHome();
-            connect(grossEdit, &QLineEdit::textChanged, host, updateTakeHome);
-            connect(dedEdit, &QLineEdit::textChanged, host, updateTakeHome);
-            connect(taxEdit, &QLineEdit::textChanged, host, updateTakeHome);
-            connect(ppnEdit, &QLineEdit::textChanged, host, updateTakeHome);
-
             auto* selectedAccountId = new QString(ex.accountId);
             connect(host, &QObject::destroyed, host, [selectedAccountId]() { delete selectedAccountId; });
             connect(empSuggest, &RelationSuggestInput::selectionChanged, host,
@@ -539,16 +517,256 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
             ui.grid->addWidget(makeFieldBlock(u"Tanggal Lahir"_s, birthEdit, host), 2, 1);
             ui.grid->addWidget(makeFieldBlock(u"Divisi"_s, divEdit, host), 3, 0);
             ui.grid->addWidget(makeFieldBlock(u"Hari Hadir"_s, attSpin, host), 3, 1);
-            ui.grid->addWidget(makeFieldBlock(u"Total Bruto (Rp)"_s, grossEdit, host, true), 4, 0);
-            ui.grid->addWidget(makeFieldBlock(u"Total Potongan (Rp)"_s, dedEdit, host), 4, 1);
-            ui.grid->addWidget(makeFieldBlock(u"Total Pajak / PPh 21 (Rp)"_s, taxEdit, host), 5, 0);
-            ui.grid->addWidget(makeFieldBlock(u"PPN (Rp)"_s, ppnEdit, host), 5, 1);
-            ui.grid->addWidget(makeFieldBlock(u"Take Home Pay (Otomatis)"_s, takeHomeEdit, host), 6, 0, 1, 2);
+
+            struct CompRowUi {
+                QWidget* rowWidget{nullptr};
+                QLineEdit* codeEdit{nullptr};
+                QLineEdit* nameEdit{nullptr};
+                QComboBox* catCombo{nullptr};
+                QLineEdit* amountEdit{nullptr};
+                QString masterComponentId;
+                QString sourceCol;
+            };
+            struct TaxRowUi {
+                QWidget* rowWidget{nullptr};
+                QLineEdit* codeEdit{nullptr};
+                QLineEdit* nameEdit{nullptr};
+                QLineEdit* amountEdit{nullptr};
+                QString taxConfigId;
+                double rate{0.0};
+                QString sourceCol;
+            };
+            auto* compRows = new QVector<CompRowUi>();
+            auto* taxRows = new QVector<TaxRowUi>();
+            connect(host, &QObject::destroyed, host, [compRows, taxRows]() {
+                delete compRows;
+                delete taxRows;
+            });
+
+            // Dynamic Components Section
+            auto* compHeaderRow = new QHBoxLayout();
+            compHeaderRow->setContentsMargins(0, 10, 0, 4);
+            auto* compTitle = new QLabel(u"Komponen Gaji (Pendapatan & Potongan)"_s, host);
+            compTitle->setStyleSheet(u"font-size: 13px; font-weight: 700;"_s);
+            auto* addCompBtn = createIconActionBtn(MenuIconKind::Add, u"Tambah Baris Komponen"_s, host);
+            compHeaderRow->addWidget(compTitle, 1);
+            compHeaderRow->addWidget(addCompBtn);
+            ui.bodyLayout->addLayout(compHeaderRow);
+
+            auto* compContainer = new QWidget(host);
+            auto* compLayout = new QVBoxLayout(compContainer);
+            compLayout->setContentsMargins(0, 0, 0, 0);
+            compLayout->setSpacing(6);
+            ui.bodyLayout->addWidget(compContainer);
+
+            // Dynamic Taxes Section
+            auto* taxHeaderRow = new QHBoxLayout();
+            taxHeaderRow->setContentsMargins(0, 10, 0, 4);
+            auto* taxTitle = new QLabel(u"Pajak & PPN"_s, host);
+            taxTitle->setStyleSheet(u"font-size: 13px; font-weight: 700;"_s);
+            auto* addTaxBtn = createIconActionBtn(MenuIconKind::Add, u"Tambah Baris Pajak"_s, host);
+            taxHeaderRow->addWidget(taxTitle, 1);
+            taxHeaderRow->addWidget(addTaxBtn);
+            ui.bodyLayout->addLayout(taxHeaderRow);
+
+            auto* taxContainer = new QWidget(host);
+            auto* taxLayout = new QVBoxLayout(taxContainer);
+            taxLayout->setContentsMargins(0, 0, 0, 0);
+            taxLayout->setSpacing(6);
+            ui.bodyLayout->addWidget(taxContainer);
+
+            // Summary Section (Auto-calculated)
+            auto* sumTitle = new QLabel(u"Ringkasan Slip (Otomatis)"_s, host);
+            sumTitle->setStyleSheet(u"font-size: 13px; font-weight: 700; margin-top: 10px;"_s);
+            ui.bodyLayout->addWidget(sumTitle);
+
+            auto* sumGrid = new QGridLayout();
+            sumGrid->setSpacing(10);
+            auto* sumGrossEdit = new QLineEdit(host);
+            auto* sumDedEdit = new QLineEdit(host);
+            auto* sumTaxEdit = new QLineEdit(host);
+            auto* sumThpEdit = new QLineEdit(host);
+            for (auto* e : {sumGrossEdit, sumDedEdit, sumTaxEdit, sumThpEdit}) {
+                e->setReadOnly(true);
+            }
+            sumGrid->addWidget(makeFieldBlock(u"Total Bruto (Rp)"_s, sumGrossEdit, host), 0, 0);
+            sumGrid->addWidget(makeFieldBlock(u"Total Potongan (Rp)"_s, sumDedEdit, host), 0, 1);
+            sumGrid->addWidget(makeFieldBlock(u"Total Pajak & PPN (Rp)"_s, sumTaxEdit, host), 1, 0);
+            sumGrid->addWidget(makeFieldBlock(u"Take Home Pay (Rp)"_s, sumThpEdit, host), 1, 1);
+            ui.bodyLayout->addLayout(sumGrid);
+
+            auto recalcSummary = [compRows, taxRows, sumGrossEdit, sumDedEdit, sumTaxEdit, sumThpEdit]() {
+                double gross = 0.0;
+                double ded = 0.0;
+                for (const auto& r : *compRows) {
+                    const double amt = parseGroupedCurrency(r.amountEdit->text());
+                    const QString cat = r.catCombo->currentData().toString();
+                    if (cat == u"DEDUCTION"_s) {
+                        ded += amt;
+                    } else {
+                        gross += amt;
+                    }
+                }
+                double tax = 0.0;
+                for (const auto& t : *taxRows) {
+                    tax += parseGroupedCurrency(t.amountEdit->text());
+                }
+                const double thp = gross - ded - tax;
+                sumGrossEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(gross))));
+                sumDedEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ded))));
+                sumTaxEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(tax))));
+                sumThpEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(thp))));
+            };
+
+            auto appendCompRow = [host, compContainer, compLayout, compRows, recalcSummary](
+                                     const QString& masterId, const QString& code, const QString& name,
+                                     const QString& category, double amount, const QString& sourceCol) {
+                auto* rowW = new QWidget(compContainer);
+                auto* h = new QHBoxLayout(rowW);
+                h->setContentsMargins(0, 0, 0, 0);
+                h->setSpacing(8);
+
+                auto* cEdit = new QLineEdit(rowW);
+                cEdit->setPlaceholderText(u"Kode"_s);
+                cEdit->setText(code);
+                cEdit->setFixedWidth(120);
+
+                auto* nEdit = new QLineEdit(rowW);
+                nEdit->setPlaceholderText(u"Nama komponen"_s);
+                nEdit->setText(name);
+
+                auto* catBox = new QComboBox(rowW);
+                catBox->addItem(u"Pendapatan"_s, u"EARNING"_s);
+                catBox->addItem(u"Potongan"_s, u"DEDUCTION"_s);
+                catBox->setCurrentIndex(category.compare(u"DEDUCTION"_s, Qt::CaseInsensitive) == 0 ? 1 : 0);
+                catBox->setFixedWidth(130);
+
+                auto* amtEdit = new QLineEdit(rowW);
+                attachCurrencyGrouping(amtEdit);
+                amtEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(amount))));
+                amtEdit->setFixedWidth(160);
+
+                auto* rmBtn = createIconActionBtn(MenuIconKind::Delete, u"Hapus Baris"_s, rowW, false, true);
+
+                h->addWidget(cEdit);
+                h->addWidget(nEdit, 1);
+                h->addWidget(catBox);
+                h->addWidget(amtEdit);
+                h->addWidget(rmBtn);
+                compLayout->addWidget(rowW);
+
+                compRows->append({rowW, cEdit, nEdit, catBox, amtEdit, masterId, sourceCol});
+
+                connect(amtEdit, &QLineEdit::textChanged, host, recalcSummary);
+                connect(catBox, &QComboBox::currentIndexChanged, host, recalcSummary);
+                connect(rmBtn, &QPushButton::clicked, host, [rowW, compRows, compLayout, recalcSummary]() {
+                    for (int i = 0; i < compRows->size(); ++i) {
+                        if ((*compRows)[i].rowWidget == rowW) {
+                            compRows->removeAt(i);
+                            break;
+                        }
+                    }
+                    compLayout->removeWidget(rowW);
+                    rowW->deleteLater();
+                    recalcSummary();
+                });
+            };
+
+            auto appendTaxRow = [host, taxContainer, taxLayout, taxRows, recalcSummary](
+                                    const QString& taxCfgId, const QString& code, const QString& name, double rate,
+                                    double amount, const QString& sourceCol) {
+                auto* rowW = new QWidget(taxContainer);
+                auto* h = new QHBoxLayout(rowW);
+                h->setContentsMargins(0, 0, 0, 0);
+                h->setSpacing(8);
+
+                auto* cEdit = new QLineEdit(rowW);
+                cEdit->setPlaceholderText(u"Kode pajak"_s);
+                cEdit->setText(code);
+                cEdit->setFixedWidth(120);
+
+                auto* nEdit = new QLineEdit(rowW);
+                nEdit->setPlaceholderText(u"Nama pajak"_s);
+                nEdit->setText(name);
+
+                auto* amtEdit = new QLineEdit(rowW);
+                attachCurrencyGrouping(amtEdit);
+                amtEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(amount))));
+                amtEdit->setFixedWidth(160);
+
+                auto* rmBtn = createIconActionBtn(MenuIconKind::Delete, u"Hapus Baris"_s, rowW, false, true);
+
+                h->addWidget(cEdit);
+                h->addWidget(nEdit, 1);
+                h->addWidget(amtEdit);
+                h->addWidget(rmBtn);
+                taxLayout->addWidget(rowW);
+
+                taxRows->append({rowW, cEdit, nEdit, amtEdit, taxCfgId, rate, sourceCol});
+
+                connect(amtEdit, &QLineEdit::textChanged, host, recalcSummary);
+                connect(rmBtn, &QPushButton::clicked, host, [rowW, taxRows, taxLayout, recalcSummary]() {
+                    for (int i = 0; i < taxRows->size(); ++i) {
+                        if ((*taxRows)[i].rowWidget == rowW) {
+                            taxRows->removeAt(i);
+                            break;
+                        }
+                    }
+                    taxLayout->removeWidget(rowW);
+                    rowW->deleteLater();
+                    recalcSummary();
+                });
+            };
+
+            connect(addCompBtn, &QPushButton::clicked, host, [appendCompRow, compRows, recalcSummary]() {
+                const QString code = u"COMP_%1"_s.arg(compRows->size() + 1);
+                appendCompRow({}, code, {}, u"EARNING"_s, 0.0, u"INPUT_MANUAL"_s);
+                recalcSummary();
+            });
+            connect(addTaxBtn, &QPushButton::clicked, host, [appendTaxRow, taxRows, recalcSummary]() {
+                const QString code = u"TAX_%1"_s.arg(taxRows->size() + 1);
+                appendTaxRow({}, code, {}, 0.0, 0.0, u"INPUT_MANUAL"_s);
+                recalcSummary();
+            });
+
+            // Populate initial component rows: existing child items first, then active master components not yet present
+            QSet<QString> seenCompCodes;
+            for (const auto& c : ex.components) {
+                if (c.category.compare(u"ATTENDANCE"_s, Qt::CaseInsensitive) == 0) continue;
+                seenCompCodes.insert(c.componentCode.toUpper());
+                appendCompRow(c.componentId, c.componentCode, c.componentName, c.category, c.amount,
+                              c.sourceColumnName);
+            }
+            for (const auto& mc : seed.masterComponents) {
+                if (!mc.isActive) continue;
+                if (mc.category.compare(u"ATTENDANCE"_s, Qt::CaseInsensitive) == 0) continue;
+                if (seenCompCodes.contains(mc.code.toUpper())) continue;
+                seenCompCodes.insert(mc.code.toUpper());
+                appendCompRow(mc.id, mc.code, mc.name, mc.category, 0.0, u"INPUT_MANUAL"_s);
+            }
+            if (compRows->isEmpty()) {
+                appendCompRow({}, u"GP"_s, u"Gaji Pokok"_s, u"EARNING"_s, 0.0, u"INPUT_MANUAL"_s);
+            }
+
+            // Populate initial tax rows: existing child taxes first, then active master taxes not yet present
+            QSet<QString> seenTaxCodes;
+            for (const auto& t : ex.taxes) {
+                seenTaxCodes.insert(t.taxCode.toUpper());
+                appendTaxRow(t.taxConfigId, t.taxCode, t.taxName, t.taxRate, t.taxAmount, t.sourceColumnName);
+            }
+            for (const auto& mt : seed.masterTaxes) {
+                if (!mt.isDefaultActive) continue;
+                if (seenTaxCodes.contains(mt.code.toUpper())) continue;
+                seenTaxCodes.insert(mt.code.toUpper());
+                appendTaxRow(mt.id, mt.code, mt.name, mt.rate, 0.0, u"INPUT_MANUAL"_s);
+            }
+
+            recalcSummary();
 
             const modules::salary::InvoiceSalaryItemRecord baseItem = ex;
             connect(ui.submitButton, &QPushButton::clicked, host,
-                    [this, host, tabKey, batchId, isEdit, baseItem, selectedAccountId, codeEdit, nameEdit, emailEdit,
-                     birthEdit, divEdit, attSpin, grossEdit, dedEdit, taxEdit, ppnEdit]() {
+                    [this, host, tabKey, batchId, baseItem, selectedAccountId, codeEdit, nameEdit, emailEdit,
+                     birthEdit, divEdit, attSpin, compRows, taxRows]() {
                         const QString code = codeEdit->text().trimmed();
                         const QString name = nameEdit->text().trimmed();
                         if (code.isEmpty() || name.isEmpty()) {
@@ -556,11 +774,6 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
                                                          u"Kode karyawan dan nama karyawan wajib diisi."_s, mode_, host);
                             return;
                         }
-
-                        const double gross = parseGroupedCurrency(grossEdit->text());
-                        const double ded = parseGroupedCurrency(dedEdit->text());
-                        const double tax = parseGroupedCurrency(taxEdit->text());
-                        const double ppn = parseGroupedCurrency(ppnEdit->text());
 
                         modules::salary::InvoiceSalaryItemRecord rec = baseItem;
                         rec.accountId = *selectedAccountId;
@@ -571,34 +784,34 @@ void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) 
                         rec.birthDate = birthEdit->text().trimmed();
                         rec.divisionName = divEdit->text().trimmed();
                         rec.attendanceDays = attSpin->value();
-                        rec.grossTotal = gross;
-                        rec.deductionTotal = ded;
-                        rec.taxTotal = tax;
-                        rec.ppnTotal = ppn;
+                        rec.components.clear();
+                        rec.taxes.clear();
+                        rec.grossTotal = 0.0;
+                        rec.deductionTotal = 0.0;
+                        rec.taxTotal = 0.0;
+                        rec.ppnTotal = 0.0;
 
-                        const bool amountsChanged =
-                            !isEdit || std::abs(gross - baseItem.grossTotal) > 0.5 ||
-                            std::abs(ded - baseItem.deductionTotal) > 0.5 ||
-                            std::abs(tax - baseItem.taxTotal) > 0.5 || std::abs(ppn - baseItem.ppnTotal) > 0.5;
-                        if (amountsChanged) {
-                            rec.components.clear();
-                            rec.taxes.clear();
-                            if (gross > 0.0) {
-                                rec.components.append({{}, {}, {}, {}, {}, u"GP"_s, u"Gaji Pokok & Tunjangan"_s,
-                                                       u"EARNING"_s, gross, u"INPUT_MANUAL"_s});
-                            }
-                            if (ded > 0.0) {
-                                rec.components.append({{}, {}, {}, {}, {}, u"POTONGAN"_s, u"Potongan Manual"_s,
-                                                       u"DEDUCTION"_s, ded, u"INPUT_MANUAL"_s});
-                            }
-                            if (tax > 0.0) {
-                                rec.taxes.append({{}, {}, {}, {}, {}, u"PPH21"_s, u"Pajak Penghasilan (PPh 21)"_s, 0.0,
-                                                  gross, tax, u"INPUT_MANUAL"_s});
-                            }
-                            if (ppn > 0.0) {
-                                rec.taxes.append({{}, {}, {}, {}, {}, u"PPN"_s, u"PPN"_s, 0.0, gross, ppn,
-                                                  u"INPUT_MANUAL"_s});
-                            }
+                        for (const auto& cr : *compRows) {
+                            const double amt = parseGroupedCurrency(cr.amountEdit->text());
+                            const QString cCode = cr.codeEdit->text().trimmed();
+                            const QString cName = cr.nameEdit->text().trimmed();
+                            if (amt <= 0.0 || cCode.isEmpty() || cName.isEmpty()) continue;
+                            const QString cat = cr.catCombo->currentData().toString();
+                            rec.components.append({{}, {}, {}, {}, cr.masterComponentId, cCode, cName, cat, amt,
+                                                   cr.sourceCol.isEmpty() ? u"INPUT_MANUAL"_s : cr.sourceCol});
+                        }
+
+                        double grossBase = 0.0;
+                        for (const auto& c : rec.components) {
+                            if (c.category == u"EARNING"_s) grossBase += c.amount;
+                        }
+                        for (const auto& tr : *taxRows) {
+                            const double amt = parseGroupedCurrency(tr.amountEdit->text());
+                            const QString tCode = tr.codeEdit->text().trimmed();
+                            const QString tName = tr.nameEdit->text().trimmed();
+                            if (amt <= 0.0 || tCode.isEmpty() || tName.isEmpty()) continue;
+                            rec.taxes.append({{}, {}, {}, {}, tr.taxConfigId, tCode, tName, tr.rate, grossBase, amt,
+                                              tr.sourceCol.isEmpty() ? u"INPUT_MANUAL"_s : tr.sourceCol});
                         }
 
                         core::AsyncTaskRunner::run(
