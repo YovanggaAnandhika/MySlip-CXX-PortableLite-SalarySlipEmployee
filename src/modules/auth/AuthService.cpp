@@ -94,9 +94,12 @@ bool AuthService::restoreSavedSession(SessionRecord& outSession) {
 
 void AuthService::logout() {
     QSettings settings(u"DKA"_s, u"SALARYREPORT"_s);
-    const QString rawToken = settings.value(u"auth/sessionToken"_s).toString();
+    QString rawToken = settings.value(u"auth/sessionToken"_s).toString();
+    if (rawToken.isEmpty()) {
+        rawToken = currentSession().token;
+    }
     if (!rawToken.isEmpty() && database::DatabaseManager::instance().isOpen()) {
-        repo_.revokeSession(core::PasswordHasher::sha256Hex(rawToken));
+        repo_.deleteSession(core::PasswordHasher::sha256Hex(rawToken));
     }
     settings.remove(u"auth/sessionToken"_s);
     settings.sync();

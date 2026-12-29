@@ -51,6 +51,11 @@ database::DbResult AuthRepository::revokeSession(const QString& tokenHash) {
         u"UPDATE accounts_sessions SET logout_at=datetime('now') WHERE token_hash=?;"_s, {tokenHash});
 }
 
+database::DbResult AuthRepository::deleteSession(const QString& tokenHash) {
+    return DatabaseManager::instance().execPrepared(
+        u"DELETE FROM accounts_sessions WHERE token_hash=?;"_s, {tokenHash});
+}
+
 QVector<SessionRecord> AuthRepository::listActiveSessions(const QString& corpId, const QString& branchId) const {
     return listActiveSessionsPaged(corpId, branchId, -1, 0).items;
 }

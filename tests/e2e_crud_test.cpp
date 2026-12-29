@@ -3,6 +3,7 @@
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
 #include "modules/organization/OrganizationRepository.h"
@@ -129,6 +130,35 @@ private slots:
         QVERIFY(authRepo.deleteAccountRole(accId, role.id).ok);
         QVERIFY(authRepo.deleteRole(role.id).ok);
         QVERIFY(authRepo.deletePermission(perm.id).ok);
+        db.close();
+    }
+
+    void testSessionDeletedOnLogout() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"crud_session.db"_s), u"SessPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        modules::auth::AuthService auth;
+        const auto login = auth.login(u"admin"_s, u"admin123"_s);
+        QVERIFY2(login.ok, qPrintable(login.error));
+        QVERIFY(!login.session.token.isEmpty());
+
+        const QString tokenHash = core::PasswordHasher::sha256Hex(login.session.token);
+        int cntBefore = 0;
+        db.query(u"SELECT count(*) FROM accounts_sessions WHERE token_hash=?;"_s, {tokenHash},
+                 [&](sqlite3_stmt* s) { cntBefore = database::DatabaseManager::colInt(s, 0); });
+        QCOMPARE(cntBefore, 1);
+
+        auth.logout();
+
+        int cntAfter = -1;
+        db.query(u"SELECT count(*) FROM accounts_sessions WHERE token_hash=?;"_s, {tokenHash},
+                 [&](sqlite3_stmt* s) { cntAfter = database::DatabaseManager::colInt(s, 0); });
+        QCOMPARE(cntAfter, 0);
+        QVERIFY(!modules::auth::AuthService::currentSession().loggedIn);
         db.close();
     }
 };

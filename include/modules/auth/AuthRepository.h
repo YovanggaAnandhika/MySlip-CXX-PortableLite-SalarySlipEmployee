@@ -41,6 +41,7 @@ public:
     database::DbResult createSession(const SessionRecord& session, const QString& tokenHash);
     bool verifySessionToken(const QString& tokenHash, SessionRecord& outSession);
     database::DbResult revokeSession(const QString& tokenHash);
+    database::DbResult deleteSession(const QString& tokenHash);
     QVector<SessionRecord> listActiveSessions(const QString& corpId, const QString& branchId) const;
     PagedResult<SessionRecord> listActiveSessionsPaged(const QString& corpId, const QString& branchId, int limit,
                                                        int offset) const;

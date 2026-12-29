@@ -1,12 +1,58 @@
+#include "core/async/AsyncTaskRunner.h"
+#include "database/DatabaseManager.h"
+#include "modules/auth/AuthService.h"
 #include "views/pages/shell/MainWindow.h"
 
 #include <QApplication>
+#include <QSocketNotifier>
+#include <csignal>
+#include <sys/socket.h>
+#include <unistd.h>
+
+namespace {
+int g_sigFd[2] = {-1, -1};
+
+void unixSignalHandler(int) {
+    char b = 1;
+    if (g_sigFd[0] >= 0) {
+        [[maybe_unused]] const ssize_t n = ::write(g_sigFd[0], &b, sizeof(b));
+    }
+}
+
+void installUnixSignalHandlers(QApplication& app) {
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, g_sigFd) != 0) return;
+
+    auto* notifier = new QSocketNotifier(g_sigFd[1], QSocketNotifier::Read, &app);
+    QObject::connect(notifier, &QSocketNotifier::activated, &app, [notifier]() {
+        notifier->setEnabled(false);
+        char tmp = 0;
+        [[maybe_unused]] const ssize_t n = ::read(g_sigFd[1], &tmp, sizeof(tmp));
+        QApplication::quit();
+    });
+
+    struct sigaction sa {};
+    sa.sa_handler = unixSignalHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    ::sigaction(SIGTERM, &sa, nullptr);
+    ::sigaction(SIGINT, &sa, nullptr);
+    ::sigaction(SIGHUP, &sa, nullptr);
+}
+} // namespace
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("DKA"));
     app.setApplicationName(QStringLiteral("SALARYREPORT"));
     app.setApplicationVersion(QStringLiteral(SALARYREPORT_APP_VERSION));
+
+    installUnixSignalHandlers(app);
+
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, []() {
+        salaryreport::core::AsyncTaskRunner::workerPool()->waitForDone(3000);
+        salaryreport::modules::auth::AuthService().logout();
+        salaryreport::database::DatabaseManager::instance().close();
+    });
 
     salaryreport::views::MainWindow win;
     win.show();
