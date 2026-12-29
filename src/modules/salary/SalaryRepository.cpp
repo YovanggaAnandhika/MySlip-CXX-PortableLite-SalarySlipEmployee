@@ -164,6 +164,35 @@ database::DbResult SalaryRepository::createBatchWithItems(InvoiceSalaryRecord& b
     });
 }
 
+database::DbResult SalaryRepository::saveBatchHeader(InvoiceSalaryRecord& batch) {
+    auto& db = DatabaseManager::instance();
+    return db.transaction([&]() -> database::DbResult {
+        if (batch.sourceFilename.trimmed().isEmpty()) {
+            batch.sourceFilename = u"INPUT_MANUAL"_s;
+        }
+        if (batch.status.trimmed().isEmpty()) {
+            batch.status = u"DRAFT"_s;
+        }
+        if (batch.id.trimmed().isEmpty()) {
+            batch.id = core::PasswordHasher::generateUuid();
+            return db.execPrepared(
+                u"INSERT INTO invoices_salaries(id, corporation_id, branch_id, batch_number, period_month, "
+                "period_year, period_label, source_filename, total_employees, total_gross, total_deductions, "
+                "total_tax, total_ppn, total_take_home, status, created_by) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?,''));"_s,
+                {batch.id, batch.corporationId, batch.branchId, batch.batchNumber.trimmed(), batch.periodMonth,
+                 batch.periodYear, batch.periodLabel.trimmed(), batch.sourceFilename.trimmed(), batch.totalEmployees,
+                 batch.totalGross, batch.totalDeductions, batch.totalTax, batch.totalPpn, batch.totalTakeHome,
+                 batch.status, batch.createdBy});
+        }
+        return db.execPrepared(
+            u"UPDATE invoices_salaries SET corporation_id=?, branch_id=?, batch_number=?, period_month=?, "
+            "period_year=?, period_label=?, source_filename=?, status=?, updated_at=datetime('now') WHERE id=?;"_s,
+            {batch.corporationId, batch.branchId, batch.batchNumber.trimmed(), batch.periodMonth, batch.periodYear,
+             batch.periodLabel.trimmed(), batch.sourceFilename.trimmed(), batch.status, batch.id});
+    });
+}
+
 database::DbResult SalaryRepository::deleteBatch(const QString& batchId) {
     return DatabaseManager::instance().execPrepared(u"DELETE FROM invoices_salaries WHERE id=?;"_s, {batchId});
 }

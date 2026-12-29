@@ -1096,6 +1096,8 @@ void SalaryWorkspacePage::openBatchDetailTab(const QString& batchId, const QStri
     connect(tab, &SalaryBatchDetailTab::openSlipDetailRequested, this, &SalaryWorkspacePage::openSlipDetailTab);
     connect(tab, &SalaryBatchDetailTab::openBlankSlipPreviewRequested, this,
             &SalaryWorkspacePage::openBlankSlipPreviewTab);
+    connect(tab, &SalaryBatchDetailTab::openFormTabRequested, this, &SalaryWorkspacePage::openFormTab);
+    connect(tab, &SalaryBatchDetailTab::closeFormTabRequested, this, &SalaryWorkspacePage::closeTabByKey);
     tab->setProperty("tabKey", key);
     const int idx = tabWidget_->addTab(tab, u"Slip: %1"_s.arg(batchTitle));
     attachTabCloseButton(idx);

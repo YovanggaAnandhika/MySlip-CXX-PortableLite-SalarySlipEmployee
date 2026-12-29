@@ -235,6 +235,84 @@ private slots:
         QCOMPARE(orgRepo.listCorporations().size(), 8);
         db.close();
     }
+
+    void testManualSalaryBatchAndItemCrud() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"crud_salary_manual.db"_s), u"CrudPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+
+        modules::organization::OrganizationRepository orgRepo;
+        modules::organization::CorporationRecord corp;
+        corp.code = u"MANC"_s;
+        corp.name = u"PT Manual Salary"_s;
+        QVERIFY(orgRepo.upsertCorporation(corp).ok);
+
+        modules::organization::BranchRecord br;
+        br.corporationId = corp.id;
+        br.code = u"HQ"_s;
+        br.name = u"Kantor Pusat"_s;
+        QVERIFY(orgRepo.upsertBranch(br).ok);
+
+        modules::salary::SalaryRepository salRepo;
+        modules::salary::InvoiceSalaryRecord batch;
+        batch.corporationId = corp.id;
+        batch.branchId = br.id;
+        batch.batchNumber = u"SAL/2026/12/MANUAL"_s;
+        batch.periodMonth = 12;
+        batch.periodYear = 2026;
+        batch.periodLabel = u"Desember 2026"_s;
+        QVERIFY(salRepo.saveBatchHeader(batch).ok);
+        QVERIFY(!batch.id.isEmpty());
+
+        batch.batchNumber = u"SAL/2026/12/MANUAL-REV"_s;
+        QVERIFY(salRepo.saveBatchHeader(batch).ok);
+
+        modules::salary::InvoiceSalaryRecord loadedBatch;
+        QVERIFY(salRepo.getBatchById(batch.id, loadedBatch));
+        QCOMPARE(loadedBatch.batchNumber, u"SAL/2026/12/MANUAL-REV"_s);
+        QCOMPARE(loadedBatch.totalEmployees, 0);
+
+        modules::salary::InvoiceSalaryItemRecord item1;
+        item1.employeeCode = u"EMP-001"_s;
+        item1.employeeName = u"Budi Manual"_s;
+        item1.employeeEmail = u"budi@example.com"_s;
+        item1.divisionName = u"IT"_s;
+        item1.attendanceDays = 22.0;
+        item1.components.append({{}, {}, {}, {}, {}, u"GP"_s, u"Gaji Pokok"_s, u"EARNING"_s, 5000000.0, u"INPUT_MANUAL"_s});
+        item1.components.append({{}, {}, {}, {}, {}, u"POTONGAN"_s, u"Potongan"_s, u"DEDUCTION"_s, 200000.0, u"INPUT_MANUAL"_s});
+        item1.taxes.append({{}, {}, {}, {}, {}, u"PPH21"_s, u"PPh 21"_s, 0.0, 5000000.0, 100000.0, u"INPUT_MANUAL"_s});
+        QVERIFY(salRepo.upsertManualBatchItem(batch.id, item1).ok);
+        QVERIFY(!item1.id.isEmpty());
+        QCOMPARE(item1.takeHomePay, 4700000.0);
+
+        modules::salary::InvoiceSalaryItemRecord item2;
+        item2.employeeCode = u"EMP-002"_s;
+        item2.employeeName = u"Sari Manual"_s;
+        item2.grossTotal = 3000000.0;
+        item2.deductionTotal = 0.0;
+        item2.taxTotal = 50000.0;
+        item2.ppnTotal = 0.0;
+        QVERIFY(salRepo.upsertManualBatchItem(batch.id, item2).ok);
+
+        QVERIFY(salRepo.getBatchById(batch.id, loadedBatch));
+        QCOMPARE(loadedBatch.totalEmployees, 2);
+        QCOMPARE(loadedBatch.totalGross, 8000000.0);
+        QCOMPARE(loadedBatch.totalDeductions, 200000.0);
+        QCOMPARE(loadedBatch.totalTax, 150000.0);
+        QCOMPARE(loadedBatch.totalTakeHome, 7650000.0);
+
+        // Edit item1 and verify batch totals update atomically
+        item1.components[0].amount = 6000000.0;
+        QVERIFY(salRepo.upsertManualBatchItem(batch.id, item1).ok);
+        QVERIFY(salRepo.getBatchById(batch.id, loadedBatch));
+        QCOMPARE(loadedBatch.totalEmployees, 2);
+        QCOMPARE(loadedBatch.totalGross, 9000000.0);
+        QCOMPARE(loadedBatch.totalTakeHome, 8650000.0);
+
+        db.close();
+    }
 };
 
 QTEST_MAIN(E2ECrudTest)

@@ -11,14 +11,19 @@
 #include "modules/salary/SalaryService.h"
 #include "modules/salary/SalaryXlsxCodec.h"
 #include "views/components/common/PaginationBar.h"
+#include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/salary/SalaryExcelImportTab.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 
+#include <QDate>
 #include <QFile>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QTextStream>
@@ -58,21 +63,25 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     auto* previewBlankBtn = createIconActionBtn(MenuIconKind::Preview, u"Preview Contoh Slip Gaji Kosong"_s, headerBar);
     auto* templateCsvBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Template Format Upload Excel (.xlsx)"_s, headerBar);
     auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang Data"_s, headerBar);
+    auto* addManualBtn = createIconActionBtn(MenuIconKind::Add, u"Tambah Group / Batch Gaji Manual"_s, headerBar);
     auto* importBtn = createIconActionBtn(MenuIconKind::UploadCsv, u"Import Excel Gaji Bulanan (.xlsx / .xls)"_s, headerBar, true);
 
     connect(previewBlankBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::openBlankSlipPreviewRequested);
     connect(templateCsvBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onDownloadTemplateCsv);
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::refresh);
+    connect(addManualBtn, &QPushButton::clicked, this, [this]() { openManualBatchFormTab(nullptr); });
     connect(importBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onImportCsv);
 
     previewBlankBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
         {u"salary.pdf.preview"_s, u"salary.pdf.download"_s, u"salary.view"_s}));
     templateCsvBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
+    addManualBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
     importBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
 
     bar->addWidget(previewBlankBtn);
     bar->addWidget(templateCsvBtn);
     bar->addWidget(refreshBtn);
+    bar->addWidget(addManualBtn);
     bar->addWidget(importBtn);
     root->addWidget(headerBar);
 
@@ -90,7 +99,12 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
 
     attachTableContextMenu(
         table_,
-        {.onAdd = [this]() { onImportCsv(); },
+        {.onAdd = [this]() { openManualBatchFormTab(nullptr); },
+         .onEdit =
+             [this](int row) {
+                 if (row < 0 || row >= batches_.size()) return;
+                 openManualBatchFormTab(&batches_[row]);
+             },
          .onDelete =
              [this](int row) {
                  if (row < 0) return;
@@ -131,6 +145,7 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
              },
          .deleteAllPermission = u"salary.delete_all"_s,
          .addPermissions = {u"salary.import"_s},
+         .editPermissions = {u"salary.import"_s},
          .deletePermissions = {u"salary.delete"_s}});
 
     pagination_ = new PaginationBar(this);
@@ -373,6 +388,110 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
             FramelessModalDialog::notice(u"Berhasil"_s, u"Template format upload Excel (.xlsx) disimpan ke:\n%1"_s.arg(outPath),
                                          mode_, this);
         });
+}
+
+void SalaryBatchListPanel::openManualBatchFormTab(const modules::salary::InvoiceSalaryRecord* existing) {
+    QString targetCorpId = existing ? existing->corporationId : corpId_;
+    QString targetBranchId = existing ? existing->branchId : branchId_;
+    if (!existing && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) {
+        return;
+    }
+
+    const QString tabKey =
+        existing ? u"form:salary_batch:%1"_s.arg(existing->id) : u"form:salary_batch:new"_s;
+    const QString title =
+        existing ? u"Edit Batch: %1"_s.arg(existing->batchNumber) : u"Tambah Batch Gaji Manual"_s;
+    const QString subtitle =
+        existing ? u"Ubah metadata group / batch gaji bulanan"_s : u"Buat group / batch gaji baru untuk pengisian slip manual"_s;
+
+    auto* host = new QWidget(this);
+    auto ui = createFormTabScaffold(host, title, subtitle, existing ? u"Simpan Perubahan"_s : u"Buat Batch Gaji"_s);
+
+    const QDate today = QDate::currentDate();
+    const int initMonth = existing && existing->periodMonth >= 1 && existing->periodMonth <= 12
+                              ? existing->periodMonth
+                              : today.month();
+    const int initYear = existing && existing->periodYear > 0 ? existing->periodYear : today.year();
+
+    auto* batchNoEdit = new QLineEdit(host);
+    batchNoEdit->setPlaceholderText(u"Nomor batch gaji"_s);
+    batchNoEdit->setText(existing ? existing->batchNumber
+                                  : u"SAL/%1/%2/001"_s.arg(initYear).arg(initMonth, 2, 10, QLatin1Char('0')));
+
+    static const QStringList kMonths{u"Januari"_s,   u"Februari"_s, u"Maret"_s,    u"April"_s,
+                                       u"Mei"_s,       u"Juni"_s,     u"Juli"_s,     u"Agustus"_s,
+                                       u"September"_s, u"Oktober"_s,  u"November"_s, u"Desember"_s};
+    auto* monthSuggest = new RelationSuggestInput(u"Ketik nama bulan"_s, host);
+    QVector<SuggestOption> monthOpts;
+    monthOpts.reserve(12);
+    for (int i = 0; i < kMonths.size(); ++i) {
+        monthOpts.append({QString::number(i + 1), kMonths[i], i + 1});
+    }
+    monthSuggest->setOptions(monthOpts);
+    monthSuggest->setSelectedId(QString::number(initMonth));
+
+    auto* yearSpin = new QSpinBox(host);
+    yearSpin->setRange(2000, 2100);
+    yearSpin->setValue(initYear);
+
+    auto* sourceEdit = new QLineEdit(host);
+    sourceEdit->setPlaceholderText(u"Sumber data (opsional)"_s);
+    sourceEdit->setText(existing ? existing->sourceFilename : u"INPUT_MANUAL"_s);
+
+    ui.grid->addWidget(makeFieldBlock(u"No. Batch"_s, batchNoEdit, host, true), 0, 0);
+    ui.grid->addWidget(makeFieldBlock(u"Periode Bulan"_s, monthSuggest, host, true), 0, 1);
+    ui.grid->addWidget(makeFieldBlock(u"Periode Tahun"_s, yearSpin, host, true), 1, 0);
+    ui.grid->addWidget(makeFieldBlock(u"Sumber / Keterangan"_s, sourceEdit, host), 1, 1);
+
+    const modules::salary::InvoiceSalaryRecord baseRec = existing ? *existing : modules::salary::InvoiceSalaryRecord{};
+    const bool isNew = !existing;
+    connect(ui.submitButton, &QPushButton::clicked, host,
+            [this, host, tabKey, targetCorpId, targetBranchId, baseRec, isNew, batchNoEdit, monthSuggest, yearSpin,
+             sourceEdit]() {
+                const QString batchNo = batchNoEdit->text().trimmed();
+                const int month = monthSuggest->selectedId().toInt();
+                const int year = yearSpin->value();
+                if (batchNo.isEmpty()) {
+                    FramelessModalDialog::notice(u"Validasi"_s, u"Nomor batch wajib diisi."_s, mode_, host);
+                    return;
+                }
+                if (month < 1 || month > 12) {
+                    FramelessModalDialog::notice(u"Validasi"_s, u"Pilih bulan periode dari daftar."_s, mode_, host);
+                    return;
+                }
+
+                modules::salary::InvoiceSalaryRecord rec = baseRec;
+                rec.corporationId = targetCorpId;
+                rec.branchId = targetBranchId;
+                rec.batchNumber = batchNo;
+                rec.periodMonth = month;
+                rec.periodYear = year;
+                rec.periodLabel = u"%1 %2"_s.arg(kMonths[month - 1]).arg(year);
+                rec.sourceFilename = sourceEdit->text().trimmed().isEmpty() ? u"INPUT_MANUAL"_s : sourceEdit->text().trimmed();
+                if (isNew) {
+                    rec.createdBy = accountId_;
+                }
+
+                core::AsyncTaskRunner::run(
+                    host,
+                    [rec]() mutable -> std::pair<database::DbResult, modules::salary::InvoiceSalaryRecord> {
+                        auto res = modules::salary::SalaryRepository().saveBatchHeader(rec);
+                        return std::make_pair(res, rec);
+                    },
+                    [this, host, tabKey, isNew](const std::pair<database::DbResult, modules::salary::InvoiceSalaryRecord>& out) {
+                        if (!out.first.ok) {
+                            FramelessModalDialog::notice(u"Gagal Menyimpan"_s, out.first.error, mode_, host);
+                            return;
+                        }
+                        emit closeFormTabRequested(tabKey);
+                        refresh();
+                        if (isNew) {
+                            emit openBatchRequested(out.second.id, out.second.periodLabel);
+                        }
+                    });
+            });
+
+    emit openFormTabRequested(tabKey, title, host);
 }
 
 } // namespace salaryreport::views

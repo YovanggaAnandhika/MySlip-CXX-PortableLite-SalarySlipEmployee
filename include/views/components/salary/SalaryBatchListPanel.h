@@ -36,6 +36,7 @@ private slots:
     void refresh();
 
 private:
+    void openManualBatchFormTab(const modules::salary::InvoiceSalaryRecord* existing = nullptr);
     QString corpId_;
     QString branchId_;
     QString corpName_;

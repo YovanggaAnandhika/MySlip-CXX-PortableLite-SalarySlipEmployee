@@ -2,6 +2,7 @@
 
 #include "core/async/AsyncTaskRunner.h"
 #include "database/DatabaseManager.h"
+#include "modules/auth/AuthRepository.h"
 #include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
@@ -9,19 +10,24 @@
 #include "modules/smtp/SmtpConfigRepository.h"
 #include "modules/smtp/SmtpService.h"
 #include "views/components/common/PaginationBar.h"
+#include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/dialogs/salary/SendEmailConfirmDialog.h"
 
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <cmath>
 
 using namespace Qt::StringLiterals;
 using namespace salaryreport::views::ui_utils;
@@ -57,6 +63,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
 
     auto* previewBlankBtn = createIconActionBtn(MenuIconKind::Preview, u"Preview Contoh PDF Kosong"_s, headerBar);
     auto* blankBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Contoh PDF Kosong"_s, headerBar);
+    auto* addManualBtn = createIconActionBtn(MenuIconKind::Add, u"Tambah Slip Karyawan Manual"_s, headerBar, true);
     auto* delBtn = createIconActionBtn(MenuIconKind::Delete, u"Hapus Slip Terpilih"_s, headerBar, false, true);
     auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang"_s, headerBar);
 
@@ -75,6 +82,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         FramelessModalDialog::notice(u"Berhasil"_s, u"Contoh PDF kosong disimpan:\n%1"_s.arg(p), mode_, this);
     });
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::refresh);
+    connect(addManualBtn, &QPushButton::clicked, this, [this]() { openManualSlipFormTab(); });
 
     auto deleteSingleItem = [this](const QString& itemId, const QString& slipLabel) {
         if (!FramelessModalDialog::confirm(u"Hapus Slip Gaji"_s,
@@ -89,10 +97,12 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
                 u"UPDATE invoices_salaries SET "
                 "total_employees=(SELECT count(*) FROM invoices_salaries_items WHERE invoice_salary_id=?), "
                 "total_gross=COALESCE((SELECT sum(gross_total) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
-                "total_ppn=COALESCE((SELECT sum(ppn_amount) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "total_deductions=COALESCE((SELECT sum(deduction_total) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "total_tax=COALESCE((SELECT sum(tax_total) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
+                "total_ppn=COALESCE((SELECT sum(ppn_total) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
                 "total_take_home=COALESCE((SELECT sum(take_home_pay) FROM invoices_salaries_items WHERE invoice_salary_id=?),0), "
                 "updated_at=datetime('now') WHERE id=?;"_s,
-                {batchId_, batchId_, batchId_, batchId_, batchId_});
+                {batchId_, batchId_, batchId_, batchId_, batchId_, batchId_, batchId_});
         });
         refresh();
     };
@@ -106,11 +116,13 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
     previewBlankBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
         {u"salary.pdf.preview"_s, u"salary.pdf.download"_s, u"salary.view"_s}));
     blankBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s));
+    addManualBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
     delBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.delete"_s));
 
     bar->addWidget(titleBox, 1);
     bar->addWidget(previewBlankBtn);
     bar->addWidget(blankBtn);
+    bar->addWidget(addManualBtn);
     bar->addWidget(delBtn);
     bar->addWidget(refreshBtn);
     root->addWidget(headerBar);
@@ -139,6 +151,13 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         const QColor dangerCol(u"#EF4444"_s);
 
         QMenu menu(table_);
+        if (modules::auth::AuthService::hasPermission(u"salary.import"_s)) {
+            auto* addAct = menu.addAction(makeMenuIcon(MenuIconKind::Add, fg), u"Tambah Slip Karyawan Manual"_s);
+            connect(addAct, &QAction::triggered, this, [this]() { openManualSlipFormTab(); });
+            auto* editAct = menu.addAction(makeMenuIcon(MenuIconKind::Edit, fg), u"Ubah / Edit Slip Karyawan"_s);
+            connect(editAct, &QAction::triggered, this, [this, itemId]() { openManualSlipFormTab(itemId); });
+            menu.addSeparator();
+        }
         if (modules::auth::AuthService::hasAnyPermission({u"salary.pdf.preview"_s, u"salary.view"_s})) {
             auto* detailAct =
                 menu.addAction(makeMenuIcon(MenuIconKind::Preview, fg), u"Lihat Detail & Preview Slip Gaji"_s);
@@ -379,6 +398,225 @@ void SalaryBatchDetailTab::onSendEmailForItem(const QString& itemId) {
                 refresh();
                 FramelessModalDialog::notice(u"Gagal Mengirim Email"_s, res.error, mode_, this);
             }
+        });
+}
+
+void SalaryBatchDetailTab::openManualSlipFormTab(const QString& existingItemId) {
+    struct SlipFormSeed {
+        bool hasExisting{false};
+        modules::salary::InvoiceSalaryItemRecord existing;
+        QVector<modules::auth::AccountRecord> accounts;
+        QHash<QString, QString> divisionNames;
+    };
+
+    const QString corpId = batch_.corporationId;
+    const QString branchId = batch_.branchId;
+    const QString batchId = batchId_;
+
+    core::AsyncTaskRunner::run(
+        this,
+        [existingItemId, corpId, branchId]() -> SlipFormSeed {
+            SlipFormSeed out;
+            if (!existingItemId.isEmpty()) {
+                out.hasExisting =
+                    modules::salary::SalaryRepository().getItemWithChildren(existingItemId, out.existing);
+            }
+            out.accounts = modules::auth::AuthRepository().listAccounts(corpId, branchId);
+            QStringList divIds;
+            for (const auto& acc : out.accounts) {
+                if (!acc.divisionId.isEmpty()) divIds.append(acc.divisionId);
+            }
+            out.divisionNames = modules::common::LookupRepository().resolveDivisionNames(divIds);
+            return out;
+        },
+        [this, existingItemId, batchId](const SlipFormSeed& seed) {
+            if (!existingItemId.isEmpty() && !seed.hasExisting) {
+                FramelessModalDialog::notice(u"Tidak Ditemukan"_s, u"Data slip karyawan tidak ditemukan."_s, mode_,
+                                             this);
+                return;
+            }
+
+            const bool isEdit = seed.hasExisting;
+            const auto& ex = seed.existing;
+            const QString tabKey =
+                isEdit ? u"form:salary_item:%1"_s.arg(ex.id) : u"form:salary_item:new:%1"_s.arg(batchId);
+            const QString title = isEdit ? u"Edit Slip: %1"_s.arg(ex.employeeName) : u"Tambah Slip Karyawan Manual"_s;
+            const QString subtitle =
+                u"Batch %1 — %2"_s.arg(batch_.batchNumber, batch_.periodLabel);
+
+            auto* host = new QWidget(this);
+            auto ui = createFormTabScaffold(host, title, subtitle, isEdit ? u"Simpan Perubahan"_s : u"Simpan Slip"_s);
+
+            auto* empSuggest = new RelationSuggestInput(u"Cari karyawan dari akun (opsional)"_s, host);
+            QVector<SuggestOption> empOpts;
+            empOpts.reserve(seed.accounts.size());
+            QHash<QString, modules::auth::AccountRecord> accMap;
+            for (const auto& acc : seed.accounts) {
+                accMap.insert(acc.id, acc);
+                const QString lbl =
+                    acc.employeeCode.isEmpty() ? acc.fullName : u"%1 — %2"_s.arg(acc.employeeCode, acc.fullName);
+                empOpts.append({acc.id, lbl, acc.id});
+            }
+            empSuggest->setOptions(empOpts);
+            if (isEdit && !ex.accountId.isEmpty()) {
+                empSuggest->setSelectedId(ex.accountId);
+            }
+
+            auto* codeEdit = new QLineEdit(host);
+            codeEdit->setPlaceholderText(u"Kode / NIK karyawan"_s);
+            codeEdit->setText(ex.employeeCode);
+
+            auto* nameEdit = new QLineEdit(host);
+            nameEdit->setPlaceholderText(u"Nama lengkap karyawan"_s);
+            nameEdit->setText(ex.employeeName);
+
+            auto* emailEdit = new QLineEdit(host);
+            emailEdit->setPlaceholderText(u"Alamat email (opsional)"_s);
+            emailEdit->setText(ex.employeeEmail);
+
+            auto* birthEdit = new QLineEdit(host);
+            birthEdit->setPlaceholderText(u"YYYY-MM-DD (opsional)"_s);
+            birthEdit->setText(ex.birthDate);
+
+            auto* divEdit = new QLineEdit(host);
+            divEdit->setPlaceholderText(u"Divisi (opsional)"_s);
+            divEdit->setText(ex.divisionName);
+
+            auto* attSpin = new QDoubleSpinBox(host);
+            attSpin->setRange(0.0, 31.0);
+            attSpin->setDecimals(1);
+            attSpin->setValue(isEdit ? ex.attendanceDays : 22.0);
+
+            auto* grossEdit = new QLineEdit(host);
+            attachCurrencyGrouping(grossEdit);
+            grossEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.grossTotal))));
+
+            auto* dedEdit = new QLineEdit(host);
+            attachCurrencyGrouping(dedEdit);
+            dedEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.deductionTotal))));
+
+            auto* taxEdit = new QLineEdit(host);
+            attachCurrencyGrouping(taxEdit);
+            taxEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.taxTotal))));
+
+            auto* ppnEdit = new QLineEdit(host);
+            attachCurrencyGrouping(ppnEdit);
+            ppnEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(ex.ppnTotal))));
+
+            auto* takeHomeEdit = new QLineEdit(host);
+            takeHomeEdit->setReadOnly(true);
+            auto updateTakeHome = [grossEdit, dedEdit, taxEdit, ppnEdit, takeHomeEdit]() {
+                const double thp = parseGroupedCurrency(grossEdit->text()) - parseGroupedCurrency(dedEdit->text()) -
+                                   parseGroupedCurrency(taxEdit->text()) - parseGroupedCurrency(ppnEdit->text());
+                takeHomeEdit->setText(formatGroupedNumber(static_cast<qint64>(std::llround(thp))));
+            };
+            updateTakeHome();
+            connect(grossEdit, &QLineEdit::textChanged, host, updateTakeHome);
+            connect(dedEdit, &QLineEdit::textChanged, host, updateTakeHome);
+            connect(taxEdit, &QLineEdit::textChanged, host, updateTakeHome);
+            connect(ppnEdit, &QLineEdit::textChanged, host, updateTakeHome);
+
+            auto* selectedAccountId = new QString(ex.accountId);
+            connect(host, &QObject::destroyed, host, [selectedAccountId]() { delete selectedAccountId; });
+            connect(empSuggest, &RelationSuggestInput::selectionChanged, host,
+                    [selectedAccountId, accMap, divNames = seed.divisionNames, codeEdit, nameEdit, emailEdit,
+                     birthEdit, divEdit](const QString& id, const QString&) {
+                        *selectedAccountId = id;
+                        if (!accMap.contains(id)) return;
+                        const auto& acc = accMap.value(id);
+                        if (!acc.employeeCode.isEmpty()) codeEdit->setText(acc.employeeCode);
+                        if (!acc.fullName.isEmpty()) nameEdit->setText(acc.fullName);
+                        if (!acc.email.isEmpty()) emailEdit->setText(acc.email);
+                        if (!acc.birthDate.isEmpty()) birthEdit->setText(acc.birthDate);
+                        const QString divName = divNames.value(acc.divisionId);
+                        if (!divName.isEmpty()) divEdit->setText(divName);
+                    });
+
+            ui.grid->addWidget(makeFieldBlock(u"Pilih Akun Karyawan"_s, empSuggest, host), 0, 0, 1, 2);
+            ui.grid->addWidget(makeFieldBlock(u"Kode / NIK Karyawan"_s, codeEdit, host, true), 1, 0);
+            ui.grid->addWidget(makeFieldBlock(u"Nama Karyawan"_s, nameEdit, host, true), 1, 1);
+            ui.grid->addWidget(makeFieldBlock(u"Email Karyawan"_s, emailEdit, host), 2, 0);
+            ui.grid->addWidget(makeFieldBlock(u"Tanggal Lahir"_s, birthEdit, host), 2, 1);
+            ui.grid->addWidget(makeFieldBlock(u"Divisi"_s, divEdit, host), 3, 0);
+            ui.grid->addWidget(makeFieldBlock(u"Hari Hadir"_s, attSpin, host), 3, 1);
+            ui.grid->addWidget(makeFieldBlock(u"Total Bruto (Rp)"_s, grossEdit, host, true), 4, 0);
+            ui.grid->addWidget(makeFieldBlock(u"Total Potongan (Rp)"_s, dedEdit, host), 4, 1);
+            ui.grid->addWidget(makeFieldBlock(u"Total Pajak / PPh 21 (Rp)"_s, taxEdit, host), 5, 0);
+            ui.grid->addWidget(makeFieldBlock(u"PPN (Rp)"_s, ppnEdit, host), 5, 1);
+            ui.grid->addWidget(makeFieldBlock(u"Take Home Pay (Otomatis)"_s, takeHomeEdit, host), 6, 0, 1, 2);
+
+            const modules::salary::InvoiceSalaryItemRecord baseItem = ex;
+            connect(ui.submitButton, &QPushButton::clicked, host,
+                    [this, host, tabKey, batchId, isEdit, baseItem, selectedAccountId, codeEdit, nameEdit, emailEdit,
+                     birthEdit, divEdit, attSpin, grossEdit, dedEdit, taxEdit, ppnEdit]() {
+                        const QString code = codeEdit->text().trimmed();
+                        const QString name = nameEdit->text().trimmed();
+                        if (code.isEmpty() || name.isEmpty()) {
+                            FramelessModalDialog::notice(u"Validasi"_s,
+                                                         u"Kode karyawan dan nama karyawan wajib diisi."_s, mode_, host);
+                            return;
+                        }
+
+                        const double gross = parseGroupedCurrency(grossEdit->text());
+                        const double ded = parseGroupedCurrency(dedEdit->text());
+                        const double tax = parseGroupedCurrency(taxEdit->text());
+                        const double ppn = parseGroupedCurrency(ppnEdit->text());
+
+                        modules::salary::InvoiceSalaryItemRecord rec = baseItem;
+                        rec.accountId = *selectedAccountId;
+                        rec.accountMatched = !rec.accountId.isEmpty();
+                        rec.employeeCode = code;
+                        rec.employeeName = name;
+                        rec.employeeEmail = emailEdit->text().trimmed();
+                        rec.birthDate = birthEdit->text().trimmed();
+                        rec.divisionName = divEdit->text().trimmed();
+                        rec.attendanceDays = attSpin->value();
+                        rec.grossTotal = gross;
+                        rec.deductionTotal = ded;
+                        rec.taxTotal = tax;
+                        rec.ppnTotal = ppn;
+
+                        const bool amountsChanged =
+                            !isEdit || std::abs(gross - baseItem.grossTotal) > 0.5 ||
+                            std::abs(ded - baseItem.deductionTotal) > 0.5 ||
+                            std::abs(tax - baseItem.taxTotal) > 0.5 || std::abs(ppn - baseItem.ppnTotal) > 0.5;
+                        if (amountsChanged) {
+                            rec.components.clear();
+                            rec.taxes.clear();
+                            if (gross > 0.0) {
+                                rec.components.append({{}, {}, {}, {}, {}, u"GP"_s, u"Gaji Pokok & Tunjangan"_s,
+                                                       u"EARNING"_s, gross, u"INPUT_MANUAL"_s});
+                            }
+                            if (ded > 0.0) {
+                                rec.components.append({{}, {}, {}, {}, {}, u"POTONGAN"_s, u"Potongan Manual"_s,
+                                                       u"DEDUCTION"_s, ded, u"INPUT_MANUAL"_s});
+                            }
+                            if (tax > 0.0) {
+                                rec.taxes.append({{}, {}, {}, {}, {}, u"PPH21"_s, u"Pajak Penghasilan (PPh 21)"_s, 0.0,
+                                                  gross, tax, u"INPUT_MANUAL"_s});
+                            }
+                            if (ppn > 0.0) {
+                                rec.taxes.append({{}, {}, {}, {}, {}, u"PPN"_s, u"PPN"_s, 0.0, gross, ppn,
+                                                  u"INPUT_MANUAL"_s});
+                            }
+                        }
+
+                        core::AsyncTaskRunner::run(
+                            host,
+                            [batchId, rec]() mutable -> database::DbResult {
+                                return modules::salary::SalaryRepository().upsertManualBatchItem(batchId, rec);
+                            },
+                            [this, host, tabKey](const database::DbResult& res) {
+                                if (!res.ok) {
+                                    FramelessModalDialog::notice(u"Gagal Menyimpan"_s, res.error, mode_, host);
+                                    return;
+                                }
+                                emit closeFormTabRequested(tabKey);
+                                refresh();
+                            });
+                    });
+
+            emit openFormTabRequested(tabKey, title, host);
         });
 }
 

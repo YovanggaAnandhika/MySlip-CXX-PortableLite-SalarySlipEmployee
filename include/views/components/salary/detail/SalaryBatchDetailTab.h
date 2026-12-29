@@ -28,9 +28,12 @@ public slots:
 signals:
     void openSlipDetailRequested(const QString& itemId, const QString& tabTitle);
     void openBlankSlipPreviewRequested();
+    void openFormTabRequested(const QString& tabKey, const QString& title, QWidget* formWidget);
+    void closeFormTabRequested(const QString& tabKey);
 
 private:
     void renderCurrentPage();
+    void openManualSlipFormTab(const QString& existingItemId = {});
     void onDownloadPdfForItem(const QString& itemId);
     void onSendEmailForItem(const QString& itemId);
 
