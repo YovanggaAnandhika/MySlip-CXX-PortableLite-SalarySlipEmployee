@@ -79,6 +79,20 @@ PasswordStrengthInfo evaluatePasswordStrength(const QString& pass) {
     return {4, false, u"Sangat Kuat"_s, u"#16A34A"_s};
 }
 
+QLabel* makeStepLogo(QWidget* parent) {
+    auto* lbl = new QLabel(parent);
+    lbl->setFixedSize(52, 52);
+    lbl->setAlignment(Qt::AlignCenter);
+    QPixmap pm(104, 104);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
+    renderer.render(&p, QRectF(0, 0, 104, 104));
+    pm.setDevicePixelRatio(2.0);
+    lbl->setPixmap(pm);
+    return lbl;
+}
+
 } // namespace
 
 InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
@@ -89,45 +103,22 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    // Top bar (edge-to-edge full width)
+    // Top bar (edge-to-edge full width, clean text only)
     topBar_ = new QWidget(this);
     topBar_->setObjectName(u"WizardTopBar"_s);
     topBar_->setAttribute(Qt::WA_StyledBackground, true);
-    topBar_->setFixedHeight(68);
+    topBar_->setFixedHeight(58);
     auto* topLay = new QHBoxLayout(topBar_);
     topLay->setContentsMargins(32, 0, 32, 0);
     topLay->setSpacing(12);
 
-    auto* logoLbl = new QLabel(topBar_);
-    logoLbl->setFixedSize(36, 36);
-    logoLbl->setAlignment(Qt::AlignCenter);
-    {
-        QPixmap pm(72, 72);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
-        renderer.render(&p, QRectF(0, 0, 72, 72));
-        pm.setDevicePixelRatio(2.0);
-        logoLbl->setPixmap(pm);
-    }
-
-    auto* brandCol = new QVBoxLayout();
-    brandCol->setContentsMargins(0, 0, 0, 0);
-    brandCol->setSpacing(1);
     auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), topBar_);
-    title->setStyleSheet(u"font-size: 16px; font-weight: 800; letter-spacing: 0.3px;"_s);
-    auto* sub = new QLabel(u"Database Terenkripsi SQLCipher"_s, topBar_);
-    sub->setObjectName(u"MutedLbl"_s);
-    brandCol->addStretch(1);
-    brandCol->addWidget(title);
-    brandCol->addWidget(sub);
-    brandCol->addStretch(1);
+    title->setStyleSheet(u"font-size: 15px; font-weight: 800; letter-spacing: 0.2px;"_s);
 
     stepCountLbl_ = new QLabel(u"Langkah 1 dari 2"_s, topBar_);
     stepCountLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
-    topLay->addWidget(logoLbl);
-    topLay->addLayout(brandCol);
+    topLay->addWidget(title);
     topLay->addStretch(1);
     topLay->addWidget(stepCountLbl_);
     root->addWidget(topBar_);
@@ -142,14 +133,19 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     p1Lay->setContentsMargins(0, 0, 0, 0);
     p1Lay->setSpacing(10);
 
+    p1Lay->addWidget(makeStepLogo(box1), 0, Qt::AlignCenter);
+    p1Lay->addSpacing(6);
+
     auto* p1Title = new QLabel(u"Lokasi Penyimpanan Database"_s, box1);
     p1Title->setStyleSheet(u"font-size: 24px; font-weight: 800; letter-spacing: -0.3px;"_s);
+    p1Title->setAlignment(Qt::AlignCenter);
     p1Lay->addWidget(p1Title);
 
     auto* p1Desc = new QLabel(
-        u"Tentukan lokasi file database SQLCipher. Default menggunakan folder AppData sistem."_s, box1);
+        u"Pilih lokasi penyimpanan file database. Default menggunakan folder AppData sistem."_s, box1);
     p1Desc->setObjectName(u"MutedLbl"_s);
     p1Desc->setWordWrap(true);
+    p1Desc->setAlignment(Qt::AlignCenter);
     p1Desc->setStyleSheet(u"font-size: 13px;"_s);
     p1Lay->addWidget(p1Desc);
     p1Lay->addSpacing(14);
@@ -187,14 +183,20 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     p2Lay->setContentsMargins(0, 0, 0, 0);
     p2Lay->setSpacing(10);
 
+    p2Lay->addWidget(makeStepLogo(box2), 0, Qt::AlignCenter);
+    p2Lay->addSpacing(6);
+
     auto* p2Title = new QLabel(u"Atur Passphrase Enkripsi"_s, box2);
     p2Title->setStyleSheet(u"font-size: 24px; font-weight: 800; letter-spacing: -0.3px;"_s);
+    p2Title->setAlignment(Qt::AlignCenter);
     p2Lay->addWidget(p2Title);
 
     auto* p2Desc = new QLabel(
-        u"Passphrase bersifat one-way untuk mengenkripsi database dan hanya diatur saat setup awal ini."_s, box2);
+        u"Bahkan pembuat aplikasi tidak tahu apa passwordnya. Harap simpan baik-baik untuk mencegah kehilangan data."_s,
+        box2);
     p2Desc->setObjectName(u"MutedLbl"_s);
     p2Desc->setWordWrap(true);
+    p2Desc->setAlignment(Qt::AlignCenter);
     p2Desc->setStyleSheet(u"font-size: 13px;"_s);
     p2Lay->addWidget(p2Desc);
     p2Lay->addSpacing(14);
@@ -341,7 +343,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     nextBtn_->setCursor(Qt::PointingHandCursor);
     connect(nextBtn_, &QPushButton::clicked, this, &InitialSetupPage::onNextFromPath);
 
-    submitBtn_ = new QPushButton(u"Setup & Migrasi"_s, rightSlot);
+    submitBtn_ = new QPushButton(u"Setup && Migrasi"_s, rightSlot);
     submitBtn_->setObjectName(u"WizardPrimaryBtn"_s);
     submitBtn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     submitBtn_->setCursor(Qt::PointingHandCursor);
