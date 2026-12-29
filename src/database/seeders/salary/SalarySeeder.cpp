@@ -2,6 +2,7 @@
 
 #include "core/crypto/PasswordHasher.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/salary/SalaryService.h"
@@ -58,6 +59,12 @@ DbResult SalarySeeder::seedDemo(const QString& corpId, const QString& branchId, 
         QVector<modules::salary::InvoiceSalaryItemRecord> items;
         items.reserve(employees.size());
 
+        QStringList divIds;
+        for (const auto& emp : employees) {
+            if (!emp.divisionId.isEmpty()) divIds.append(emp.divisionId);
+        }
+        const auto divNames = modules::common::LookupRepository().resolveDivisionNames(divIds);
+
         for (int i = 0; i < employees.size(); ++i) {
             const auto& emp = employees[i];
             modules::salary::InvoiceSalaryItemRecord it;
@@ -69,7 +76,7 @@ DbResult SalarySeeder::seedDemo(const QString& corpId, const QString& branchId, 
             it.employeeName = emp.fullName;
             it.employeeEmail = emp.email;
             it.birthDate = emp.birthDate;
-            it.divisionName = emp.divisionName.isEmpty() ? u"IT"_s : emp.divisionName;
+            it.divisionName = divNames.value(emp.divisionId, u"IT"_s);
             it.attendanceDays = 22 + (i % 5);
 
             // Exact numbers from reference attachment for HGS-034, varied realistically for the 40 employees

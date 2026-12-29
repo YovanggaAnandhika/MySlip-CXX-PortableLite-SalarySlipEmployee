@@ -64,14 +64,6 @@ LoginOutcome AuthService::login(const QString& usernameOrEmail, const QString& p
     sess.permissions = repo_.getAccountPermissionCodes(acc.id);
     sess.loggedIn = true;
 
-    database::DatabaseManager::instance().query(
-        u"SELECT c.name, b.name FROM corporations c JOIN branches b ON b.corporation_id=c.id "
-        "WHERE c.id=? AND b.id=?;"_s,
-        {acc.corporationId, acc.branchId}, [&](sqlite3_stmt* s) {
-            sess.corpName = database::DatabaseManager::colText(s, 0);
-            sess.branchName = database::DatabaseManager::colText(s, 1);
-        });
-
     const auto res = repo_.createSession(sess, tokenHash);
     if (!res.ok) {
         return {false, u"Gagal menyimpan sesi: %1"_s.arg(res.error), {}};
