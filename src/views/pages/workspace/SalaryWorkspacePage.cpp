@@ -18,10 +18,13 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QFrame>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QMenu>
+#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
@@ -30,23 +33,153 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_MACOS
+#include <mach/mach.h>
+#elif defined(Q_OS_WIN)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <psapi.h>
+#include <windows.h>
+#elif defined(Q_OS_LINUX)
+#include <QFile>
+#include <unistd.h>
+#endif
+
 using namespace Qt::StringLiterals;
 
 namespace salaryreport::views {
+
+namespace {
+quint64 currentProcessMemoryBytes() {
+#ifdef Q_OS_MACOS
+    mach_task_basic_info info{};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) ==
+        KERN_SUCCESS) {
+        return static_cast<quint64>(info.resident_size);
+    }
+    return 0;
+#elif defined(Q_OS_WIN)
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc))) {
+        return static_cast<quint64>(pmc.WorkingSetSize);
+    }
+    return 0;
+#elif defined(Q_OS_LINUX)
+    QFile f(u"/proc/self/statm"_s);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QList<QByteArray> parts = f.readLine().trimmed().split(' ');
+        if (parts.size() >= 2) {
+            bool ok = false;
+            const quint64 pages = parts.at(1).toULongLong(&ok);
+            if (ok) {
+                const long pageSize = sysconf(_SC_PAGESIZE);
+                return pages * static_cast<quint64>(pageSize > 0 ? pageSize : 4096);
+            }
+        }
+    }
+    return 0;
+#else
+    return 0;
+#endif
+}
+
+QString formatByteSize(quint64 bytes) {
+    constexpr double kKB = 1024.0;
+    constexpr double kMB = 1024.0 * 1024.0;
+    constexpr double kGB = 1024.0 * 1024.0 * 1024.0;
+    if (bytes < 1024ULL) {
+        return u"%1 B"_s.arg(bytes);
+    }
+    if (bytes < 1024ULL * 1024ULL) {
+        return u"%1 KB"_s.arg(static_cast<double>(bytes) / kKB, 0, 'f', 1);
+    }
+    if (bytes < 1024ULL * 1024ULL * 1024ULL) {
+        return u"%1 MB"_s.arg(static_cast<double>(bytes) / kMB, 0, 'f', 1);
+    }
+    return u"%1 GB"_s.arg(static_cast<double>(bytes) / kGB, 0, 'f', 2);
+}
+
+QPixmap makeBrandLogoPixmap(bool isDark, int logicalSize, qreal dpr) {
+    return renderHiDpiPixmap(logicalSize, dpr, [isDark](QPainter& p, int sz) {
+        p.scale(sz / 32.0, sz / 32.0);
+        p.setRenderHint(QPainter::Antialiasing, true);
+
+        QLinearGradient bgGrad(0, 0, 32, 32);
+        if (isDark) {
+            bgGrad.setColorAt(0.0, QColor(u"#FFFFFF"_s));
+            bgGrad.setColorAt(1.0, QColor(u"#E2E8F0"_s));
+        } else {
+            bgGrad.setColorAt(0.0, QColor(u"#0F172A"_s));
+            bgGrad.setColorAt(1.0, QColor(u"#1E3A8A"_s));
+        }
+        p.setBrush(bgGrad);
+        p.setPen(QPen(isDark ? QColor(u"#CBD5E1"_s) : QColor(u"#1D4ED8"_s), 1.2));
+        p.drawRoundedRect(QRectF(1.0, 1.0, 30.0, 30.0), 7.5, 7.5);
+
+        QFont f(u"Helvetica"_s, 12, QFont::Black);
+        p.setFont(f);
+        p.setPen(isDark ? QColor(u"#0F172A"_s) : QColor(u"#FFFFFF"_s));
+        p.drawText(QRectF(0, 0, 32, 32), Qt::AlignCenter, u"SR"_s);
+    });
+}
+
+QIcon makeSidebarToggleIcon(bool collapsed, const QColor& color) {
+    return renderHiDpiIcon(18, [collapsed, color](QPainter& p, int) {
+        p.setPen(QPen(color, 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        if (collapsed) {
+            p.drawLine(QPointF(7.2, 4.8), QPointF(11.6, 9.0));
+            p.drawLine(QPointF(11.6, 9.0), QPointF(7.2, 13.2));
+        } else {
+            p.drawLine(QPointF(10.8, 4.8), QPointF(6.4, 9.0));
+            p.drawLine(QPointF(6.4, 9.0), QPointF(10.8, 13.2));
+        }
+    });
+}
+
+QPixmap makeRamIconPixmap(const QColor& color, qreal dpr) {
+    return renderHiDpiPixmap(14, dpr, [color](QPainter& p, int sz) {
+        p.scale(sz / 14.0, sz / 14.0);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(2.5, 3.0, 9.0, 8.0), 1.5, 1.5);
+        p.drawRect(QRectF(4.8, 5.2, 4.4, 3.6));
+        for (const qreal x : {4.5, 7.0, 9.5}) {
+            p.drawLine(QPointF(x, 1.5), QPointF(x, 3.0));
+            p.drawLine(QPointF(x, 11.0), QPointF(x, 12.5));
+        }
+    });
+}
+
+QPixmap makeTrafficIconPixmap(const QColor& color, qreal dpr) {
+    return renderHiDpiPixmap(14, dpr, [color](QPainter& p, int sz) {
+        p.scale(sz / 14.0, sz / 14.0);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(color, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(QPointF(4.5, 11.5), QPointF(4.5, 2.5));
+        p.drawLine(QPointF(2.2, 4.8), QPointF(4.5, 2.5));
+        p.drawLine(QPointF(6.8, 4.8), QPointF(4.5, 2.5));
+        p.drawLine(QPointF(9.5, 2.5), QPointF(9.5, 11.5));
+        p.drawLine(QPointF(7.2, 9.2), QPointF(9.5, 11.5));
+        p.drawLine(QPointF(11.8, 9.2), QPointF(9.5, 11.5));
+    });
+}
+} // namespace
 
 SalaryWorkspacePage::SalaryWorkspacePage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(mode) {
     setObjectName(u"WorkspacePage"_s);
     setupUi();
 
     auto* timer = new QTimer(this);
-    auto updateClock = [this]() {
-        const auto now = QDateTime::currentDateTime();
-        clockTimeLbl_->setText(now.toString(u"HH:mm:ss"_s));
-        clockDateLbl_->setText(now.toString(u"dd MMM yyyy"_s));
-    };
-    connect(timer, &QTimer::timeout, this, updateClock);
+    connect(timer, &QTimer::timeout, this, [this]() {
+        updateClock();
+        updateTelemetry();
+    });
     timer->start(1000);
     updateClock();
+    updateTelemetry();
 }
 
 void SalaryWorkspacePage::setupUi() {
@@ -75,38 +208,70 @@ void SalaryWorkspacePage::setupHeaderBar() {
     headerBar_ = new QWidget(this);
     headerBar_->setObjectName(u"WorkspaceHeader"_s);
     headerBar_->setAttribute(Qt::WA_StyledBackground, true);
-    headerBar_->setFixedHeight(56);
+    headerBar_->setFixedHeight(60);
 
-    auto* hl = new QHBoxLayout(headerBar_);
-    hl->setContentsMargins(14, 0, 16, 0);
-    hl->setSpacing(10);
+    auto* hLayout = new QGridLayout(headerBar_);
+    hLayout->setContentsMargins(16, 8, 16, 8);
+    hLayout->setHorizontalSpacing(12);
+    hLayout->setVerticalSpacing(0);
+    hLayout->setColumnStretch(0, 1);
+    hLayout->setColumnStretch(1, 0);
+    hLayout->setColumnStretch(2, 1);
 
-    auto* toggleBtn = new ModernIconButton(IconKind::Sidebar, QString(), u"Sidebar"_s, headerBar_);
-    toggleBtn->setObjectName(u"WsSidebarBtn"_s);
-    toggleBtn->applyTheme(mode_);
-    connect(toggleBtn, &QPushButton::clicked, this, [this]() {
-        sidebarCollapsed_ = !sidebarCollapsed_;
-        sidebar_->setFixedWidth(sidebarCollapsed_ ? 0 : 246);
-        sidebar_->setVisible(!sidebarCollapsed_);
-    });
+    // Zona Kiri: Brand Area (Logo + Nama App & Subtitle rapat + Tombol Collapse/Expand di kanan) + Corp/Branch
+    auto* leftWrap = new QWidget(headerBar_);
+    leftWrap->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* leftWrapLayout = new QHBoxLayout(leftWrap);
+    leftWrapLayout->setContentsMargins(0, 0, 0, 0);
+    leftWrapLayout->setSpacing(10);
 
-    auto* brandBox = new QWidget(headerBar_);
-    auto* brandCol = new QVBoxLayout(brandBox);
-    brandCol->setContentsMargins(0, 0, 0, 0);
-    brandCol->setSpacing(0);
-    auto* brandLbl = new QLabel(QStringLiteral(SALARYREPORT_BRAND_UPPER), brandBox);
-    brandLbl->setStyleSheet(u"font-size: 15px; font-weight: 800; letter-spacing: 1.2px;"_s);
-    auto* brandSub = new QLabel(u"Payroll & Slip Terminal"_s, brandBox);
-    brandSub->setObjectName(u"MutedLbl"_s);
-    brandSub->setStyleSheet(u"font-size: 10px; font-weight: 600;"_s);
-    brandCol->addWidget(brandLbl);
-    brandCol->addWidget(brandSub);
+    headerBrandArea_ = new QWidget(leftWrap);
+    auto* brandAreaLayout = new QHBoxLayout(headerBrandArea_);
+    brandAreaLayout->setContentsMargins(0, 0, 0, 0);
+    brandAreaLayout->setSpacing(10);
 
-    corpCombo_ = new QComboBox(headerBar_);
-    corpCombo_->setMinimumWidth(150);
+    brandLogoLbl_ = new QLabel(headerBrandArea_);
+    brandLogoLbl_->setFixedSize(34, 34);
+
+    brandTextWrap_ = new QWidget(headerBrandArea_);
+    auto* brandTextCol = new QVBoxLayout(brandTextWrap_);
+    brandTextCol->setContentsMargins(0, 0, 0, 0);
+    brandTextCol->setSpacing(0);
+    brandTextCol->addStretch(1);
+
+    brandTitleLbl_ = new QLabel(QStringLiteral(SALARYREPORT_BRAND_UPPER), brandTextWrap_);
+    QFont brandFont = brandTitleLbl_->font();
+    brandFont.setWeight(QFont::Black);
+    brandTitleLbl_->setFont(brandFont);
+    brandTitleLbl_->setStyleSheet(u"font-size: 15.5px; font-weight: 900; letter-spacing: 1.2px;"_s);
+
+    brandSubLbl_ = new QLabel(u"Payroll & Slip Terminal"_s, brandTextWrap_);
+    brandSubLbl_->setObjectName(u"MutedLbl"_s);
+    brandSubLbl_->setStyleSheet(u"font-size: 10px; font-weight: 600;"_s);
+
+    brandTextCol->addWidget(brandTitleLbl_);
+    brandTextCol->addWidget(brandSubLbl_);
+    brandTextCol->addStretch(1);
+
+    sidebarToggleBtn_ = new QPushButton(headerBrandArea_);
+    sidebarToggleBtn_->setObjectName(u"SidebarToggleButton"_s);
+    sidebarToggleBtn_->setFixedSize(30, 30);
+    sidebarToggleBtn_->setIconSize(QSize(18, 18));
+    sidebarToggleBtn_->setCursor(Qt::PointingHandCursor);
+    sidebarToggleBtn_->setFocusPolicy(Qt::NoFocus);
+    sidebarToggleBtn_->setToolTip(u"Sembunyikan / Tampilkan Sidebar"_s);
+    connect(sidebarToggleBtn_, &QPushButton::clicked, this, [this]() { setSidebarCollapsed(!sidebarCollapsed_); });
+
+    brandAreaLayout->addWidget(brandLogoLbl_);
+    brandAreaLayout->addWidget(brandTextWrap_);
+    brandAreaLayout->addStretch(1);
+    brandAreaLayout->addWidget(sidebarToggleBtn_);
+
+    corpCombo_ = new QComboBox(leftWrap);
+    corpCombo_->setMinimumWidth(145);
     corpCombo_->setFixedHeight(30);
-    branchCombo_ = new QComboBox(headerBar_);
-    branchCombo_->setMinimumWidth(135);
+    branchCombo_ = new QComboBox(leftWrap);
+    branchCombo_->setMinimumWidth(130);
     branchCombo_->setFixedHeight(30);
 
     connect(corpCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
@@ -132,32 +297,71 @@ void SalaryWorkspacePage::setupHeaderBar() {
         activeBranchName_ = branchCombo_->currentText();
     });
 
-    auto* clockBox = new QWidget(headerBar_);
+    leftWrapLayout->addWidget(headerBrandArea_);
+    leftWrapLayout->addWidget(corpCombo_);
+    leftWrapLayout->addWidget(branchCombo_);
+    leftWrapLayout->addStretch(1);
+
+    // Zona Tengah: Jam & Tanggal Realtime di Tengah Header
+    auto* centerWrap = new QWidget(headerBar_);
+    auto* centerLayout = new QHBoxLayout(centerWrap);
+    centerLayout->setContentsMargins(4, 0, 4, 0);
+    centerLayout->setAlignment(Qt::AlignCenter);
+
+    auto* clockBox = new QFrame(centerWrap);
+    clockBox->setObjectName(u"HeaderClockBox"_s);
     auto* clockCol = new QVBoxLayout(clockBox);
-    clockCol->setContentsMargins(0, 0, 0, 0);
-    clockCol->setSpacing(0);
-    clockTimeLbl_ = new QLabel(u"00:00:00"_s, clockBox);
-    clockTimeLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    clockTimeLbl_->setStyleSheet(u"font-size: 13.5px; font-weight: 700;"_s);
+    clockCol->setContentsMargins(10, 2, 10, 2);
+    clockCol->setSpacing(1);
     clockDateLbl_ = new QLabel(u"-"_s, clockBox);
     clockDateLbl_->setObjectName(u"MutedLbl"_s);
-    clockDateLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    clockDateLbl_->setAlignment(Qt::AlignCenter);
     clockDateLbl_->setStyleSheet(u"font-size: 10.5px; font-weight: 600;"_s);
-    clockCol->addStretch(1);
-    clockCol->addWidget(clockTimeLbl_);
+    clockTimeLbl_ = new QLabel(u"--:--:--"_s, clockBox);
+    clockTimeLbl_->setAlignment(Qt::AlignCenter);
+    clockTimeLbl_->setStyleSheet(u"font-size: 14px; font-weight: 800; letter-spacing: 0.4px;"_s);
     clockCol->addWidget(clockDateLbl_);
-    clockCol->addStretch(1);
+    clockCol->addWidget(clockTimeLbl_);
+    centerLayout->addWidget(clockBox);
+
+    // Zona Kanan: Memory, Trafik, Tombol Tema F7, User Info & Avatar
+    auto* rightWrap = new QWidget(headerBar_);
+    rightWrap->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto* rightLayout = new QHBoxLayout(rightWrap);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(12);
+
+    auto makeMetricWidget = [&](QLabel*& iconLblOut, QLabel*& infoLblOut) {
+        auto* wrap = new QWidget(rightWrap);
+        auto* row = new QHBoxLayout(wrap);
+        row->setContentsMargins(2, 0, 2, 0);
+        row->setSpacing(5);
+        iconLblOut = new QLabel(wrap);
+        iconLblOut->setFixedSize(14, 14);
+        infoLblOut = new QLabel(wrap);
+        infoLblOut->setTextFormat(Qt::RichText);
+        infoLblOut->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        infoLblOut->setMargin(0);
+        infoLblOut->setIndent(0);
+        row->addWidget(iconLblOut, 0, Qt::AlignVCenter);
+        row->addWidget(infoLblOut, 0, Qt::AlignVCenter);
+        return wrap;
+    };
+
+    auto* ramBox = makeMetricWidget(ramIconLbl_, ramInfoLbl_);
+    auto* trafficBox = makeMetricWidget(trafficIconLbl_, trafficInfoLbl_);
 
     auto* themeBtn = new ModernIconButton(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon, u"F7"_s,
-                                          u"Tema [F7]"_s, headerBar_);
+                                          u"Tema [F7]"_s, rightWrap);
     themeBtn->setObjectName(u"WsThemeBtn"_s);
     themeBtn->applyTheme(mode_);
     connect(themeBtn, &QPushButton::clicked, this, &SalaryWorkspacePage::themeToggleRequested);
 
-    auto* userBox = new QWidget(headerBar_);
+    auto* userBox = new QWidget(rightWrap);
     auto* userCol = new QVBoxLayout(userBox);
     userCol->setContentsMargins(0, 0, 0, 0);
     userCol->setSpacing(0);
+    userCol->addStretch(1);
     userNameLbl_ = new QLabel(u"-"_s, userBox);
     userNameLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     userNameLbl_->setStyleSheet(u"font-size: 12px; font-weight: 700;"_s);
@@ -165,21 +369,15 @@ void SalaryWorkspacePage::setupHeaderBar() {
     userRoleLbl_->setObjectName(u"MutedLbl"_s);
     userRoleLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     userRoleLbl_->setStyleSheet(u"font-size: 10px;"_s);
-    userCol->addStretch(1);
     userCol->addWidget(userNameLbl_);
     userCol->addWidget(userRoleLbl_);
     userCol->addStretch(1);
 
-    avatarBtn_ = new QPushButton(u"SR"_s, headerBar_);
+    avatarBtn_ = new QPushButton(u"SR"_s, rightWrap);
     avatarBtn_->setFixedSize(36, 36);
     avatarBtn_->setFocusPolicy(Qt::NoFocus);
     avatarBtn_->setCursor(Qt::PointingHandCursor);
     avatarBtn_->setToolTip(u"Akun & Keluar"_s);
-    const auto c = SalaryTheme::colors(mode_);
-    avatarBtn_->setStyleSheet(
-        u"QPushButton { background-color: %1; color: #FFFFFF; border: none; border-radius: 18px; "
-        "font-size: 12px; font-weight: 800; padding: 0px; }"
-        "QPushButton:hover { background-color: %2; }"_s.arg(c.accent.name(), c.accentHover.name()));
 
     connect(avatarBtn_, &QPushButton::clicked, this, [this]() {
         QMenu menu(avatarBtn_);
@@ -198,18 +396,19 @@ void SalaryWorkspacePage::setupHeaderBar() {
         menu.exec(avatarBtn_->mapToGlobal(QPoint(0, avatarBtn_->height() + 4)));
     });
 
-    hl->addWidget(toggleBtn);
-    hl->addWidget(brandBox);
-    hl->addSpacing(8);
-    hl->addWidget(corpCombo_);
-    hl->addWidget(branchCombo_);
-    hl->addStretch(1);
-    hl->addWidget(clockBox);
-    hl->addSpacing(6);
-    hl->addWidget(themeBtn);
-    hl->addSpacing(6);
-    hl->addWidget(userBox);
-    hl->addWidget(avatarBtn_);
+    rightLayout->addStretch(1);
+    rightLayout->addWidget(ramBox);
+    rightLayout->addWidget(trafficBox);
+    rightLayout->addWidget(themeBtn);
+    rightLayout->addWidget(userBox);
+    rightLayout->addWidget(avatarBtn_);
+
+    hLayout->addWidget(leftWrap, 0, 0, Qt::AlignVCenter);
+    hLayout->addWidget(centerWrap, 0, 1, Qt::AlignCenter);
+    hLayout->addWidget(rightWrap, 0, 2, Qt::AlignVCenter);
+
+    updateHeaderBrandAreaWidth();
+    applyHeaderVisuals();
 }
 
 void SalaryWorkspacePage::setupSidebar() {
@@ -368,21 +567,104 @@ void SalaryWorkspacePage::setupFooterBar() {
     qobject_cast<QVBoxLayout*>(rightPane_->layout())->addWidget(footerBar_);
 }
 
-void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
-    mode_ = mode;
-    if (tabWidget_) tabWidget_->setThemeMode(mode_);
-    if (auto* sb = findChild<ModernIconButton*>(u"WsSidebarBtn"_s)) sb->applyTheme(mode_);
-    if (auto* tb = findChild<ModernIconButton*>(u"WsThemeBtn"_s)) {
-        tb->setIconKind(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon);
-        tb->applyTheme(mode_);
+void SalaryWorkspacePage::setSidebarCollapsed(bool collapsed) {
+    sidebarCollapsed_ = collapsed;
+    if (sidebar_) {
+        sidebar_->setFixedWidth(sidebarCollapsed_ ? 0 : 246);
+        sidebar_->setVisible(!sidebarCollapsed_);
     }
-    if (auto* lb = findChild<ModernIconButton*>(u"WsLogoutBtn"_s)) lb->applyTheme(mode_);
-    const auto c = SalaryTheme::colors(mode_);
-    for (auto* btn : navButtons_) {
-        if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
-            const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
-            iconLbl->setPixmap(ui_utils::makeMenuIcon(kind, c.textPrimary).pixmap(16, 16));
+    updateHeaderBrandAreaWidth();
+    applyHeaderVisuals();
+}
+
+void SalaryWorkspacePage::updateHeaderBrandAreaWidth() {
+    if (!headerBrandArea_) return;
+    if (brandTextWrap_) brandTextWrap_->setVisible(!sidebarCollapsed_);
+    if (brandLogoLbl_) {
+        const int logoSz = sidebarCollapsed_ ? 28 : 34;
+        brandLogoLbl_->setFixedSize(logoSz, logoSz);
+    }
+    if (sidebarToggleBtn_) {
+        const int btnSz = sidebarCollapsed_ ? 28 : 30;
+        sidebarToggleBtn_->setFixedSize(btnSz, btnSz);
+    }
+    if (headerBar_) {
+        if (auto* gl = qobject_cast<QGridLayout*>(headerBar_->layout())) {
+            gl->setContentsMargins(sidebarCollapsed_ ? 14 : 16, 8, 16, 8);
         }
+    }
+    headerBrandArea_->setFixedWidth(sidebarCollapsed_ ? 70 : (246 - 16));
+}
+
+void SalaryWorkspacePage::updateClock() {
+    static const QStringList kHari = {u"Senin"_s, u"Selasa"_s, u"Rabu"_s,  u"Kamis"_s,
+                                      u"Jumat"_s, u"Sabtu"_s,  u"Minggu"_s};
+    static const QStringList kBulan = {u"Januari"_s,   u"Februari"_s, u"Maret"_s,    u"April"_s,
+                                       u"Mei"_s,       u"Juni"_s,     u"Juli"_s,     u"Agustus"_s,
+                                       u"September"_s, u"Oktober"_s,  u"November"_s, u"Desember"_s};
+    const auto now = QDateTime::currentDateTime();
+    const QDate d = now.date();
+    const QString hari = (d.dayOfWeek() >= 1 && d.dayOfWeek() <= 7) ? kHari[d.dayOfWeek() - 1] : QString();
+    const QString bulan = (d.month() >= 1 && d.month() <= 12) ? kBulan[d.month() - 1] : QString();
+    if (clockDateLbl_) clockDateLbl_->setText(u"%1, %2 %3 %4"_s.arg(hari).arg(d.day()).arg(bulan).arg(d.year()));
+    if (clockTimeLbl_) clockTimeLbl_->setText(now.toString(u"HH:mm:ss"_s));
+}
+
+void SalaryWorkspacePage::updateTelemetry() {
+    if (!ramInfoLbl_ || !trafficInfoLbl_) return;
+
+    const auto p = SalaryTheme::colors(mode_);
+    const quint64 ramBytes = currentProcessMemoryBytes();
+    const QString ramText = (ramBytes > 0) ? formatByteSize(ramBytes) : u"-"_s;
+
+    ramInfoLbl_->setText(
+        u"<div style=\"margin:0; padding:0; line-height:92%;\">"
+        u"<span style=\"font-size:10px; font-weight:700; letter-spacing:0.4px; color:%1;\">MEMORY</span><br/>"
+        u"<span style=\"font-size:12px; font-weight:700; color:%2;\">%3</span>"
+        u"</div>"_s.arg(p.textSecondary.name(), p.textPrimary.name(), ramText));
+    ramInfoLbl_->setToolTip(u"Total penggunaan memori aplikasi: %1"_s.arg(ramText));
+
+    const auto& db = database::DatabaseManager::instance();
+    const quint64 tx = db.txBytes();
+    const quint64 rx = db.rxBytes();
+    const quint64 total = tx + rx;
+    const quint64 delta = (total >= lastTrafficBytes_) ? (total - lastTrafficBytes_) : 0;
+    lastTrafficBytes_ = total;
+
+    const QString rateText = formatByteSize(delta);
+    const QString totalText = formatByteSize(total);
+    const QString valueColor = (delta > 0) ? p.accent.name() : p.textPrimary.name();
+
+    trafficInfoLbl_->setText(
+        u"<div style=\"margin:0; padding:0; line-height:92%;\">"
+        u"<span style=\"font-size:10px; font-weight:700; letter-spacing:0.4px; color:%1;\">TRAFIK</span><br/>"
+        u"<span style=\"font-size:12px; font-weight:700; color:%2;\">%3</span>"
+        u"</div>"_s.arg(p.textSecondary.name(), valueColor, rateText));
+    trafficInfoLbl_->setToolTip(
+        u"Trafik data SQLCipher / aplikasi\nLaju saat ini: %1/s\nTulis/Kirim (↑): %2\nBaca/Terima (↓): %3\nTotal Sesi: %4"_s
+            .arg(rateText, formatByteSize(tx), formatByteSize(rx), totalText));
+}
+
+void SalaryWorkspacePage::applyHeaderVisuals() {
+    const auto c = SalaryTheme::colors(mode_);
+    const bool isDark = (mode_ == ThemeMode::Dark);
+    const qreal dpr = qMax<qreal>(1.0, devicePixelRatioF());
+
+    if (brandLogoLbl_) {
+        const int sz = sidebarCollapsed_ ? 28 : 34;
+        brandLogoLbl_->setPixmap(makeBrandLogoPixmap(isDark, sz, dpr));
+    }
+    if (sidebarToggleBtn_) {
+        sidebarToggleBtn_->setIcon(makeSidebarToggleIcon(sidebarCollapsed_, c.textPrimary));
+        sidebarToggleBtn_->setStyleSheet(
+            u"QPushButton#SidebarToggleButton { background: transparent; border: none; border-radius: 8px; padding: 0px; }"
+            "QPushButton#SidebarToggleButton:hover { background-color: %1; }"_s.arg(c.surfaceHover.name()));
+    }
+    if (ramIconLbl_) {
+        ramIconLbl_->setPixmap(makeRamIconPixmap(c.textSecondary, dpr));
+    }
+    if (trafficIconLbl_) {
+        trafficIconLbl_->setPixmap(makeTrafficIconPixmap(c.textSecondary, dpr));
     }
     if (avatarBtn_) {
         avatarBtn_->setStyleSheet(
@@ -390,6 +672,24 @@ void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
             "font-size: 12px; font-weight: 800; padding: 0px; }"
             "QPushButton:hover { background-color: %2; }"_s.arg(c.accent.name(), c.accentHover.name()));
     }
+    updateTelemetry();
+}
+
+void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
+    mode_ = mode;
+    if (tabWidget_) tabWidget_->setThemeMode(mode_);
+    if (auto* tb = findChild<ModernIconButton*>(u"WsThemeBtn"_s)) {
+        tb->setIconKind(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon);
+        tb->applyTheme(mode_);
+    }
+    const auto c = SalaryTheme::colors(mode_);
+    for (auto* btn : navButtons_) {
+        if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
+            const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
+            iconLbl->setPixmap(ui_utils::makeMenuIcon(kind, c.textPrimary).pixmap(16, 16));
+        }
+    }
+    applyHeaderVisuals();
     if (tabWidget_) {
         for (int i = 0; i < tabWidget_->count(); ++i) {
             if (auto* slipTab = qobject_cast<SalarySlipDetailTab*>(tabWidget_->widget(i))) {

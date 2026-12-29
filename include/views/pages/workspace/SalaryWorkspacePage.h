@@ -40,6 +40,11 @@ private:
     void setupSidebar();
     void setupTabWorkspace();
     void setupFooterBar();
+    void setSidebarCollapsed(bool collapsed);
+    void updateHeaderBrandAreaWidth();
+    void updateClock();
+    void updateTelemetry();
+    void applyHeaderVisuals();
     void loadCorpBranchSelectors();
     void updateSidebarPermissions();
     bool focusExistingTab(const QString& tabKey);
@@ -57,13 +62,24 @@ private:
     bool sidebarCollapsed_{false};
 
     QWidget* headerBar_{nullptr};
+    QWidget* headerBrandArea_{nullptr};
+    QLabel* brandLogoLbl_{nullptr};
+    QWidget* brandTextWrap_{nullptr};
+    QLabel* brandTitleLbl_{nullptr};
+    QLabel* brandSubLbl_{nullptr};
+    QPushButton* sidebarToggleBtn_{nullptr};
     QComboBox* corpCombo_{nullptr};
     QComboBox* branchCombo_{nullptr};
     QLabel* clockDateLbl_{nullptr};
     QLabel* clockTimeLbl_{nullptr};
+    QLabel* ramIconLbl_{nullptr};
+    QLabel* ramInfoLbl_{nullptr};
+    QLabel* trafficIconLbl_{nullptr};
+    QLabel* trafficInfoLbl_{nullptr};
     QLabel* userNameLbl_{nullptr};
     QLabel* userRoleLbl_{nullptr};
     QPushButton* avatarBtn_{nullptr};
+    quint64 lastTrafficBytes_{0};
 
     QSplitter* bodySplitter_{nullptr};
     QWidget* sidebar_{nullptr};
