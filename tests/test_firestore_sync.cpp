@@ -247,8 +247,9 @@ private slots:
         engine.setTransportForTesting(std::move(mockUnique));
         const QString syncId = engine.ensureDbSyncId();
 
-        // Seed 2 corporations locally and push them so they are SYNCED
+        // Seed 2 corporations + 1 child branch on c1 locally and push them so they are SYNCED
         QVERIFY(db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('c1', 'C1', 'Old Name');"_s, {}).ok);
+        QVERIFY(db.execPrepared(u"INSERT INTO branches(id, corporation_id, code, name) VALUES('b1', 'c1', 'HO', 'Pusat');"_s, {}).ok);
         QVERIFY(db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('c2', 'C2', 'To Delete');"_s, {}).ok);
         QVERIFY(engine.flushOnce());
         QCOMPARE(engine.pendingCount(), 0);
@@ -293,12 +294,16 @@ private slots:
         QVERIFY(engine.pullOnce());
 
         QString c1Name;
+        int b1Count = 0;
         int c2Count = -1;
         db.query(u"SELECT name FROM corporations WHERE id='c1';"_s, {},
                  [&](sqlite3_stmt* s) { c1Name = database::DatabaseManager::colText(s, 0); });
+        db.query(u"SELECT count(*) FROM branches WHERE id='b1';"_s, {},
+                 [&](sqlite3_stmt* s) { b1Count = database::DatabaseManager::colInt(s, 0); });
         db.query(u"SELECT count(*) FROM corporations WHERE id='c2';"_s, {},
                  [&](sqlite3_stmt* s) { c2Count = database::DatabaseManager::colInt(s, 0); });
         QCOMPARE(c1Name, u"Edited In Firestore"_s);
+        QCOMPARE(b1Count, 1); // Child branch must NOT be cascaded-deleted by UPSERT!
         QCOMPARE(c2Count, 0);
         // Pull must NOT bounce back into sync_outbox
         QCOMPARE(engine.pendingCount(), 0);

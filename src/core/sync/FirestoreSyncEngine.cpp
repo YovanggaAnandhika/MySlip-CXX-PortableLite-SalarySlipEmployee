@@ -273,6 +273,7 @@ int FirestoreSyncEngine::computeBackoffMs(int consecutiveFailures) const {
 
 void FirestoreSyncEngine::workerLoop() {
     int consecutiveFailures = 0;
+    qint64 lastPullEpoch = 0;
     while (running_.load(std::memory_order_acquire)) {
         if (DatabaseManager::instance().isOpen()) {
             ensureDbSyncId();
@@ -285,11 +286,14 @@ void FirestoreSyncEngine::workerLoop() {
             } else {
                 consecutiveFailures = 0;
             }
-            if (consecutiveFailures == 0) {
+            const qint64 nowEpoch = QDateTime::currentSecsSinceEpoch();
+            if (consecutiveFailures == 0 && (nowEpoch - lastPullEpoch) >= 60) {
                 pullOnce();
+                lastPullEpoch = QDateTime::currentSecsSinceEpoch();
             }
         } else {
             consecutiveFailures = 0;
+            lastPullEpoch = 0;
         }
 
         const unsigned long waitMs = (consecutiveFailures > 0)
@@ -526,18 +530,29 @@ bool FirestoreSyncEngine::pullOnce() {
                 if (pendingIds.contains(doc.recordId)) continue;
                 QStringList cols;
                 QStringList placeholders;
+                QStringList updateSets;
                 QVector<QVariant> params;
                 for (const QString& col : tableCols) {
                     if (doc.fields.contains(col)) {
-                        cols.append(u"\"%1\""_s.arg(col));
+                        const QString qCol = u"\"%1\""_s.arg(col);
+                        cols.append(qCol);
                         placeholders.append(u"?"_s);
+                        updateSets.append(u"%1=excluded.%1"_s.arg(qCol));
                         params.append(doc.fields.value(col));
                     }
                 }
                 if (cols.isEmpty()) continue;
 
-                const QString sql = u"INSERT OR REPLACE INTO \"%1\"(%2) VALUES(%3);"_s.arg(
-                    tbl, cols.join(u", "_s), placeholders.join(u", "_s));
+                // Use ON CONFLICT DO UPDATE (never INSERT OR REPLACE, which triggers ON DELETE CASCADE!)
+                QString conflictTarget = u"(\"id\")"_s;
+                if (tbl == u"accounts_role"_s) {
+                    conflictTarget = u"(\"account_id\", \"role_id\")"_s;
+                } else if (tbl == u"app_settings"_s) {
+                    conflictTarget = u"(\"key\")"_s;
+                }
+
+                const QString sql = u"INSERT INTO \"%1\"(%2) VALUES(%3) ON CONFLICT%4 DO UPDATE SET %5;"_s.arg(
+                    tbl, cols.join(u", "_s), placeholders.join(u", "_s), conflictTarget, updateSets.join(u", "_s));
                 auto r = db.execPrepared(sql, params);
                 if (!r.ok) return r;
             }
