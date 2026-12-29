@@ -102,7 +102,6 @@ void CsvImportPreviewDialog::renderCurrentPage() {
     for (int i = range.offset; i < range.end; ++i) {
         const auto& it = items_[i];
         const int r = table_->rowCount();
-        const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(QString::number(it.rowNo)));
         table_->setItem(r, 1, new QTableWidgetItem(it.employeeCode));
