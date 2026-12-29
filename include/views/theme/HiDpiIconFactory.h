@@ -164,6 +164,11 @@ public:
 
     void applyTheme(ThemeMode mode) {
         const auto c = SalaryTheme::colors(mode);
+        const QString hoverBg = (mode == ThemeMode::Dark) ? QStringLiteral("rgba(255,255,255,0.08)")
+                                                          : QStringLiteral("rgba(15,23,42,0.06)");
+        setStyleSheet(QStringLiteral("QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; } "
+                                     "QPushButton:hover { background-color: %1; }")
+                          .arg(hoverBg));
         iconLbl_->setPixmap(makeVectorIcon(kind_, c.textPrimary, 18).pixmap(18, 18));
         if (badgeLbl_) {
             const QString border = (mode == ThemeMode::Dark) ? QStringLiteral("rgba(255,255,255,0.28)")

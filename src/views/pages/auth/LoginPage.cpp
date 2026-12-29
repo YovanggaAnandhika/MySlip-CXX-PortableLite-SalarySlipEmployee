@@ -29,7 +29,8 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
 
     // Top bar: minimalist icon-only buttons like Akuntaris (F7 Theme, F6 Local Config)
     auto* topBar = new QHBoxLayout();
-    topBar->setContentsMargins(28, 20, 28, 0);
+    topBar->setContentsMargins(28, 22, 28, 0);
+    topBar->setSpacing(14);
     auto* themeBtn = new ModernIconButton(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon, u"F7"_s,
                                           u"Ganti Tema Light / Dark [F7]"_s, this);
     themeBtn->setObjectName(u"LoginThemeBtn"_s);
