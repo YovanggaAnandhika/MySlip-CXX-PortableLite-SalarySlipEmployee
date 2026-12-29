@@ -110,20 +110,27 @@ target_precompile_headers(salaryreport_core PRIVATE
     <QWidget>
 )
 
-add_executable(${APP_TARGET}
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
-)
-
-target_link_libraries(${APP_TARGET} PRIVATE salaryreport_core)
-
 if(APPLE)
+    set(MACOSX_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/app_logo.icns")
+    set_source_files_properties("${MACOSX_ICON_FILE}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    add_executable(${APP_TARGET} MACOSX_BUNDLE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+        "${MACOSX_ICON_FILE}"
+    )
     set_target_properties(${APP_TARGET} PROPERTIES
         MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_ICON_FILE "app_logo.icns"
         MACOSX_BUNDLE_GUI_IDENTIFIER "${BUNDLE_ID}"
         MACOSX_BUNDLE_BUNDLE_NAME "${APP_NAME}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${APP_VERSION}"
     )
+else()
+    add_executable(${APP_TARGET}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+    )
 endif()
+
+target_link_libraries(${APP_TARGET} PRIVATE salaryreport_core)
 
 if(Qt6Test_FOUND)
     enable_testing()

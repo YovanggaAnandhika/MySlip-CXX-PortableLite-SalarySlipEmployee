@@ -1,129 +1,60 @@
-# ==============================================================================
-# SALARYREPORT Desktop Makefile
-# Mengelola seluruh proses build, testing, run, dan clean untuk aplikasi desktop
-# C++20 / Qt 6 dengan deteksi OS & arsitektur otomatis (mengikuti pola Akuntaris).
-# ==============================================================================
+CMAKE ?= cmake
+APP_TARGET := $(shell python3 -c "import json; print(json.load(open('app.config.json'))['appTarget'])" 2>/dev/null || sed -n 's/.*"appTarget"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' app.config.json)
 
 ifeq ($(OS),Windows_NT)
-ifneq ($(MSYSTEM),)
-SHELL := /bin/bash
+SHELL := C:/Program Files/Git/bin/bash.exe
 PLATFORM := windows
-ARCH := $(if $(findstring ARM64,$(MSYSTEM_CARCH)$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
-WIN_GENERATOR := -G Ninja
-else
-PLATFORM := windows
-ARCH := $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
-WIN_GENERATOR :=
-endif
-JOBS ?= 2
+ARCH ?= $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
+PRESET ?= $(if $(filter arm64,$(ARCH)),windows-arm64,windows-x64)
 BUILD_DIR := .build/windows
-APP_TARGET := salaryreport
-APP_BIN := $(BUILD_DIR)/$(APP_TARGET).exe
+APP_BIN := $(BUILD_DIR)/Release/$(APP_TARGET).exe
+JOBS ?= 4
 else
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
+PLATFORM := $(if $(filter Darwin,$(UNAME_S)),macos,linux)
 ARCH := $(if $(filter arm64 aarch64,$(UNAME_M)),arm64,amd64)
-JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-ifeq ($(UNAME_S),Darwin)
-PLATFORM := macos
-BUILD_DIR := .build/macos
-APP_TARGET := salaryreport
-APP_BIN := $(BUILD_DIR)/$(APP_TARGET).app/Contents/MacOS/$(APP_TARGET)
-else
-PLATFORM := linux
-BUILD_DIR := .build/linux
-APP_TARGET := salaryreport
-APP_BIN := $(BUILD_DIR)/$(APP_TARGET)
-endif
+PRESET ?= $(if $(filter macos,$(PLATFORM)),macos-release,linux-release)
+BUILD_DIR := .build/$(PLATFORM)
+APP_BUNDLE := $(BUILD_DIR)/$(APP_TARGET).app
+APP_BIN := $(if $(filter macos,$(PLATFORM)),$(APP_BUNDLE)/Contents/MacOS/$(APP_TARGET),$(BUILD_DIR)/$(APP_TARGET))
+JOBS ?= $(shell n=$$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4); j=$$((n / 2)); [ $$j -lt 2 ] && j=2; echo $$j)
 endif
 
-CMAKE ?= cmake
-WIN_GENERATOR ?= -G Ninja
-QT_PREFIX_PATH ?=
+.PHONY: all configure build run dev test smoke clean
 
-.PHONY: deps configure configure-debug build build-debug test run clean help
+all: build
 
-# ------------------------------------------------------------------------------
-# deps
-# Menampilkan atau menginstall dependensi build untuk platform saat ini.
-# ------------------------------------------------------------------------------
-deps:
-ifeq ($(PLATFORM),macos)
-	@echo "Pastikan terpasang via Homebrew: brew install cmake ninja qt sqlcipher qpdf openssl@3 curl"
-else ifeq ($(PLATFORM),linux)
-	@echo "Pastikan terpasang via apt: sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev libsqlcipher-dev libqpdf-dev libssl-dev libcurl4-openssl-dev"
-else
-	@echo "Pastikan Qt6, CMake, Ninja, SQLCipher, qpdf, OpenSSL, dan libcurl tersedia di toolchain."
-endif
-
-# ------------------------------------------------------------------------------
-# configure
-# Menjalankan konfigurasi CMake Release (db default di folder ./database/ project root).
-# ------------------------------------------------------------------------------
 configure:
-	@$(CMAKE) -S . -B $(BUILD_DIR) -G Ninja -DCMAKE_BUILD_TYPE=Release \
-		$(if $(QT_PREFIX_PATH),-DCMAKE_PREFIX_PATH="$(QT_PREFIX_PATH)",)
+	@$(CMAKE) --preset $(PRESET)
 
-# ------------------------------------------------------------------------------
-# configure-debug
-# Menjalankan konfigurasi CMake Debug (db default di AppDataLocation).
-# ------------------------------------------------------------------------------
-configure-debug:
-	@$(CMAKE) -S . -B $(BUILD_DIR)-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-		$(if $(QT_PREFIX_PATH),-DCMAKE_PREFIX_PATH="$(QT_PREFIX_PATH)",)
-
-# ------------------------------------------------------------------------------
-# build
-# Mengkonfigurasi (jika belum ada cache) dan mengkompilasi aplikasi Release.
-# ------------------------------------------------------------------------------
 build:
 	@if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ]; then $(MAKE) configure; fi
-	@$(CMAKE) --build $(BUILD_DIR) -j $(JOBS)
+	@$(CMAKE) --build --preset $(PRESET) -j$(JOBS)
 
-# ------------------------------------------------------------------------------
-# build-debug
-# Mengkompilasi aplikasi mode Debug.
-# ------------------------------------------------------------------------------
-build-debug:
-	@if [ ! -f "$(BUILD_DIR)-debug/CMakeCache.txt" ]; then $(MAKE) configure-debug; fi
-	@$(CMAKE) --build $(BUILD_DIR)-debug -j $(JOBS)
-
-# ------------------------------------------------------------------------------
-# test
-# Menjalankan unit & integration test CTest pada build Release.
-# ------------------------------------------------------------------------------
-test: build
-	@ctest --test-dir $(BUILD_DIR) --output-on-failure
-
-# ------------------------------------------------------------------------------
-# run
-# Mengkompilasi (jika perlu) dan menjalankan aplikasi SALARYREPORT.
-# ------------------------------------------------------------------------------
 run: build
-ifeq ($(PLATFORM),macos)
-	@open "$(BUILD_DIR)/$(APP_TARGET).app"
+ifeq ($(OS),Windows_NT)
+	@-taskkill //F //IM "$(APP_TARGET).exe" >/dev/null 2>&1 || true
+	@"$(APP_BIN)" >/dev/null 2>&1 &
+else ifeq ($(PLATFORM),macos)
+	@-pkill -f "$(APP_BIN)" >/dev/null 2>&1 || true
+	@open $(APP_BUNDLE)
 else
-	@"$(APP_BIN)"
+	@"$(APP_BIN)" >/dev/null 2>&1 &
 endif
 
-# ------------------------------------------------------------------------------
-# clean
-# Menghapus direktori hasil build (.build dan build).
-# ------------------------------------------------------------------------------
-clean:
-	@rm -rf .build build
+dev: run
 
-# ------------------------------------------------------------------------------
-# help
-# Menampilkan daftar perintah yang tersedia.
-# ------------------------------------------------------------------------------
-help:
-	@echo "SALARYREPORT Makefile Targets:"
-	@echo "  make deps            - Cek dependensi build (Qt6, SQLCipher, qpdf, OpenSSL, curl)"
-	@echo "  make configure       - Konfigurasi CMake Release (DB di ./database/)"
-	@echo "  make configure-debug - Konfigurasi CMake Debug (DB di AppDataLocation)"
-	@echo "  make build           - Build Release"
-	@echo "  make build-debug     - Build Debug"
-	@echo "  make test            - Jalankan CTest"
-	@echo "  make run             - Build dan jalankan aplikasi"
-	@echo "  make clean           - Hapus folder build"
+test: build
+	@QT_QPA_PLATFORM=offscreen ctest --test-dir $(BUILD_DIR) -j$(JOBS) --output-on-failure
+
+smoke: build
+	@QT_QPA_PLATFORM=offscreen "$(APP_BIN)" >/dev/null 2>&1 & \
+	PID=$$!; sleep 3; kill -TERM $$PID 2>/dev/null || true; wait $$PID; RC=$$?; \
+	if [ $$RC -ne 0 ] && [ $$RC -ne 143 ]; then \
+		echo "Smoke test failed with exit code $$RC"; exit 1; \
+	fi; \
+	echo "[SMOKE] $(APP_TARGET) OK (rc=$$RC)"
+
+clean:
+	@rm -rf .build dist

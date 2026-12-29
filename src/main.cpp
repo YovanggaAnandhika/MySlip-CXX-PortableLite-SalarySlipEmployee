@@ -4,6 +4,7 @@
 #include "views/pages/shell/MainWindow.h"
 
 #include <QApplication>
+#include <QIcon>
 #include <QSocketNotifier>
 #include <csignal>
 #include <sys/socket.h>
@@ -45,6 +46,7 @@ int main(int argc, char* argv[]) {
     app.setOrganizationName(QStringLiteral("DKA"));
     app.setApplicationName(QStringLiteral("SALARYREPORT"));
     app.setApplicationVersion(QStringLiteral(SALARYREPORT_APP_VERSION));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.png")));
 
     installUnixSignalHandlers(app);
 
