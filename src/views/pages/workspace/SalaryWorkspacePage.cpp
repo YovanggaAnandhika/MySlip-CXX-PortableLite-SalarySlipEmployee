@@ -176,7 +176,7 @@ SalaryWorkspacePage::SalaryWorkspacePage(ThemeMode mode, QWidget* parent) : QWid
             this, [this]() {
                 loadCorpBranchSelectors();
                 updateSidebarPermissions();
-                propagateTenantContextToOpenTabs();
+                applyTenantContext(activeCorpId_, activeCorpName_, activeBranchId_, activeBranchName_);
             },
             Qt::QueuedConnection);
 }
