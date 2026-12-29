@@ -1,10 +1,15 @@
 #include "database/seeders/SeederRunner.h"
 
+#include "database/DatabaseManager.h"
 #include "database/seeders/auth/AuthSeeder.h"
 #include "database/seeders/master/MasterPayrollSeeder.h"
 #include "database/seeders/organization/OrganizationSeeder.h"
 #include "database/seeders/salary/SalarySeeder.h"
 #include "database/seeders/smtp/SmtpSeeder.h"
+
+#include <QPair>
+#include <QVector>
+#include <sqlite3.h>
 
 using namespace Qt::StringLiterals;
 
@@ -25,8 +30,14 @@ DbResult SeederRunner::seedBase() {
     auto rAuth = auth::AuthSeeder::seedBase(org.corpId, org.branchId, adminId);
     if (!rAuth.ok) return rAuth;
 
-    auto rMst = master::MasterPayrollSeeder::seed(org.corpId, org.branchId);
-    if (!rMst.ok) return rMst;
+    QVector<QPair<QString, QString>> allBranches;
+    DatabaseManager::instance().query(u"SELECT corporation_id, id FROM branches;"_s, {}, [&](sqlite3_stmt* s) {
+        allBranches.append({DatabaseManager::colText(s, 0), DatabaseManager::colText(s, 1)});
+    });
+    for (const auto& br : allBranches) {
+        auto rMst = master::MasterPayrollSeeder::seed(br.first, br.second);
+        if (!rMst.ok) return rMst;
+    }
 
     return DatabaseManager::instance().execPrepared(
         u"INSERT OR REPLACE INTO app_settings(key, value, updated_at) VALUES('initial_setup_done', '1', datetime('now'));"_s,
@@ -42,8 +53,14 @@ DbResult SeederRunner::seedDemo() {
     auto rAuth = auth::AuthSeeder::seedDemo(org, adminId);
     if (!rAuth.ok) return rAuth;
 
-    auto rMst = master::MasterPayrollSeeder::seed(org.corpId, org.branchId);
-    if (!rMst.ok) return rMst;
+    QVector<QPair<QString, QString>> allBranches;
+    DatabaseManager::instance().query(u"SELECT corporation_id, id FROM branches;"_s, {}, [&](sqlite3_stmt* s) {
+        allBranches.append({DatabaseManager::colText(s, 0), DatabaseManager::colText(s, 1)});
+    });
+    for (const auto& br : allBranches) {
+        auto rMst = master::MasterPayrollSeeder::seed(br.first, br.second);
+        if (!rMst.ok) return rMst;
+    }
 
     auto rSmtp = smtp::SmtpSeeder::seedDemo(org.corpId, org.branchId);
     if (!rSmtp.ok) return rSmtp;

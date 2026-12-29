@@ -2,6 +2,7 @@
 
 #include "core/async/AsyncTaskRunner.h"
 #include "core/crypto/PasswordHasher.h"
+#include "modules/auth/AuthRepository.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
@@ -242,13 +243,76 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
 
             struct SampleEmp {
                 QString code, name, div, email, birth;
-                qint64 gp, jab, hadirTunj, makan, pph, takeHome;
+                double attendance{22.0};
+                QHash<QString, double> amounts;
+                double gross{0.0};
+                double takeHome{0.0};
             };
-            const QVector<SampleEmp> samples = {
-                {u"HGS-001"_s, u"Adi Pratama Wijaya"_s, u"IT"_s, u"hgs_001@hgs.co.id"_s, u"1988-01-01"_s, 5000000, 500000, 250000, 500000, 150000, 6100000},
-                {u"HGS-002"_s, u"Budi Santoso"_s, u"Finance"_s, u"hgs_002@hgs.co.id"_s, u"1989-02-04"_s, 4500000, 400000, 250000, 500000, 125000, 5525000},
-                {u"HGS-003"_s, u"Citra Dewi Lestari"_s, u"HRD"_s, u"hgs_003@hgs.co.id"_s, u"1990-03-07"_s, 4800000, 450000, 250000, 500000, 135000, 5865000},
+            QVector<SampleEmp> samples;
+
+            modules::salary::SalaryRepository salRepo;
+            const auto existingBatches = salRepo.listBatchesPaged(corpId, branchId, 1, 0).items;
+            if (!existingBatches.isEmpty()) {
+                const auto existingItems = salRepo.listBatchItemsPaged(existingBatches.first().id, 3, 0).items;
+                for (const auto& itSummary : existingItems) {
+                    modules::salary::InvoiceSalaryItemRecord fullIt;
+                    if (!salRepo.getItemWithChildren(itSummary.id, fullIt)) continue;
+                    SampleEmp e;
+                    e.code = fullIt.employeeCode;
+                    e.name = fullIt.employeeName;
+                    e.div = fullIt.divisionName;
+                    e.email = fullIt.employeeEmail;
+                    e.birth = fullIt.birthDate;
+                    e.attendance = fullIt.attendanceDays;
+                    e.gross = fullIt.grossTotal;
+                    e.takeHome = fullIt.takeHomePay;
+                    for (const auto& c : fullIt.components) e.amounts.insert(c.componentCode.toUpper(), c.amount);
+                    for (const auto& t : fullIt.taxes) e.amounts.insert(t.taxCode.toUpper(), t.taxAmount);
+                    samples.append(e);
+                }
+            }
+
+            if (samples.size() < 3) {
+                const auto accs = modules::auth::AuthRepository().listAccountsPaged(corpId, branchId, 3, 0).items;
+                QStringList divIds;
+                for (const auto& a : accs) divIds.append(a.divisionId);
+                const auto divNames = modules::common::LookupRepository().resolveDivisionNames(divIds);
+                for (const auto& a : accs) {
+                    if (samples.size() >= 3) break;
+                    bool already = false;
+                    for (const auto& s : samples) {
+                        if (s.code == a.employeeCode) already = true;
+                    }
+                    if (already) continue;
+                    SampleEmp e;
+                    e.code = a.employeeCode;
+                    e.name = a.fullName;
+                    e.div = divNames.value(a.divisionId, u"IT"_s);
+                    e.email = a.email;
+                    e.birth = a.birthDate;
+                    e.amounts = {{u"GP"_s, 5000000}, {u"JABATAN"_s, 500000}, {u"KEHADIRAN"_s, 250000},
+                                 {u"MAKAN_TRANS"_s, 500000}, {u"PPH21"_s, 150000}};
+                    e.gross = 6250000;
+                    e.takeHome = 6100000;
+                    samples.append(e);
+                }
+            }
+
+            const QVector<SampleEmp> fallbackSamples = {
+                {u"HGS-001"_s, u"Adi Pratama Wijaya"_s, u"IT"_s, u"hgs_001@hgs.co.id"_s, u"1988-01-01"_s, 22.0,
+                 {{u"GP"_s, 5000000}, {u"JABATAN"_s, 500000}, {u"KEHADIRAN"_s, 250000}, {u"MAKAN_TRANS"_s, 500000}, {u"PPH21"_s, 150000}},
+                 6250000, 6100000},
+                {u"HGS-002"_s, u"Budi Santoso"_s, u"Finance"_s, u"hgs_002@hgs.co.id"_s, u"1989-02-04"_s, 22.0,
+                 {{u"GP"_s, 4500000}, {u"JABATAN"_s, 400000}, {u"KEHADIRAN"_s, 250000}, {u"MAKAN_TRANS"_s, 500000}, {u"PPH21"_s, 125000}},
+                 5650000, 5525000},
+                {u"HGS-003"_s, u"Citra Dewi Lestari"_s, u"HRD"_s, u"hgs_003@hgs.co.id"_s, u"1990-03-07"_s, 22.0,
+                 {{u"GP"_s, 4800000}, {u"JABATAN"_s, 450000}, {u"KEHADIRAN"_s, 250000}, {u"MAKAN_TRANS"_s, 500000}, {u"PPH21"_s, 135000}},
+                 6000000, 5865000},
             };
+            for (const auto& fs : fallbackSamples) {
+                if (samples.size() >= 3) break;
+                samples.append(fs);
+            }
 
             QVector<QStringList> sampleRows;
             if (!headers.isEmpty()) {
@@ -262,16 +326,10 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
                         else if (m.targetKey == u"division_name"_s) row.append(emp.div);
                         else if (m.targetKey == u"employee_email"_s) row.append(emp.email);
                         else if (m.targetKey == u"birth_date"_s) row.append(emp.birth);
-                        else if (m.targetKey == u"attendance_days"_s) row.append(u"22"_s);
-                        else if (m.targetKey == u"GP"_s) row.append(QString::number(emp.gp));
-                        else if (m.targetKey == u"JABATAN"_s) row.append(QString::number(emp.jab));
-                        else if (m.targetKey == u"KEHADIRAN"_s) row.append(QString::number(emp.hadirTunj));
-                        else if (m.targetKey == u"MAKAN_TRANS"_s) row.append(QString::number(emp.makan));
-                        else if (m.targetKey == u"PPH21"_s) row.append(QString::number(emp.pph));
-                        else if (m.targetKey == u"gross_total"_s)
-                            row.append(QString::number(emp.gp + emp.jab + emp.hadirTunj + emp.makan));
-                        else if (m.targetKey == u"take_home_pay"_s) row.append(QString::number(emp.takeHome));
-                        else row.append(u"0"_s);
+                        else if (m.targetKey == u"attendance_days"_s) row.append(QString::number(emp.attendance, 'f', 0));
+                        else if (m.targetKey == u"gross_total"_s) row.append(QString::number(emp.gross, 'f', 0));
+                        else if (m.targetKey == u"take_home_pay"_s) row.append(QString::number(emp.takeHome, 'f', 0));
+                        else row.append(QString::number(emp.amounts.value(m.targetKey.toUpper(), 0.0), 'f', 0));
                     }
                     sampleRows.append(row);
                 }
@@ -284,13 +342,25 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
                            u"PPH 21"_s,   u"PPN"_s,       u"Take Home"_s};
                 for (int r = 0; r < samples.size(); ++r) {
                     const auto& emp = samples[r];
-                    const qint64 gross = emp.gp + emp.jab + emp.hadirTunj + emp.makan;
                     sampleRows.append({
                         QString::number(r + 1), emp.code, emp.name, emp.div, emp.email, emp.birth,
-                        QString::number(emp.gp), QString::number(emp.jab), u"0"_s, u"0"_s, u"0"_s,
-                        QString::number(emp.hadirTunj), u"0"_s, u"0"_s, u"22"_s, QString::number(emp.makan),
-                        QString::number(gross), u"0"_s, u"0"_s, u"0"_s, QString::number(emp.pph), u"0"_s,
-                        QString::number(emp.takeHome),
+                        QString::number(emp.amounts.value(u"GP"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"JABATAN"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"KENDARAAN"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"LAIN2"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"LEMBUR"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"KEHADIRAN"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"THR"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"BONUS"_s, 0.0), 'f', 0),
+                        QString::number(emp.attendance, 'f', 0),
+                        QString::number(emp.amounts.value(u"MAKAN_TRANS"_s, 0.0), 'f', 0),
+                        QString::number(emp.gross, 'f', 0),
+                        QString::number(emp.amounts.value(u"DENDA"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"BPJSTK"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"BPJS_KES"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"PPH21"_s, 0.0), 'f', 0),
+                        QString::number(emp.amounts.value(u"PPN"_s, 0.0), 'f', 0),
+                        QString::number(emp.takeHome, 'f', 0),
                     });
                 }
             }
