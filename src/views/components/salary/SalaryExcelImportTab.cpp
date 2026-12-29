@@ -273,7 +273,7 @@ SalaryExcelImportTab::SalaryExcelImportTab(const QString& corpId, const QString&
 void SalaryExcelImportTab::openFilePicker() {
     const QString initDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     const QString path = QFileDialog::getOpenFileName(
-        this, u"Pilih File Excel Gaji Karyawan"_s, initDir, u"All Files (*);;Excel Files (*.xlsx *.xls)"_s);
+        this, u"Pilih File Excel Gaji Karyawan"_s, initDir);
     if (path.isEmpty()) return;
     if (!path.endsWith(u".xlsx"_s, Qt::CaseInsensitive) && !path.endsWith(u".xls"_s, Qt::CaseInsensitive)) {
         dropStatusLbl_->setText(u"Format tidak didukung. Pilih file .xlsx atau .xls."_s);

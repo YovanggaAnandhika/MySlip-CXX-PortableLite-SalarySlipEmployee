@@ -110,7 +110,7 @@ void LocalConfigDrawer::setupUi() {
     connect(chooseDbBtn_, &QPushButton::clicked, this, [this]() {
         const QString currentPath = database::LocalDbConfig::load().sqlitePath;
         const QString selected = QFileDialog::getOpenFileName(
-            this, u"Pilih File Database"_s, currentPath, u"SQLite Database (*.db *.sqlite)"_s);
+            this, u"Pilih File Database"_s, currentPath);
         if (selected.isEmpty()) return;
 
         DbPassphraseDialog passDlg(selected, theme_, this);
