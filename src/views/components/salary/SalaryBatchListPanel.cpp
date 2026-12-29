@@ -3,6 +3,7 @@
 #include "core/async/AsyncTaskRunner.h"
 #include "core/crypto/PasswordHasher.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
@@ -64,6 +65,11 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::refresh);
     connect(importBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onImportCsv);
 
+    previewBlankBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
+        {u"salary.pdf.preview"_s, u"salary.pdf.download"_s, u"salary.view"_s}));
+    templateCsvBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
+    importBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.import"_s));
+
     bar->addWidget(previewBlankBtn);
     bar->addWidget(templateCsvBtn);
     bar->addWidget(refreshBtn);
@@ -123,7 +129,9 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
                  db.execPrepared(sql, params);
                  refresh();
              },
-         .deleteAllPermission = u"salary.delete_all"_s});
+         .deleteAllPermission = u"salary.delete_all"_s,
+         .addPermissions = {u"salary.import"_s},
+         .deletePermissions = {u"salary.delete"_s}});
 
     pagination_ = new PaginationBar(this);
     connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });

@@ -50,6 +50,7 @@ private slots:
         sess.username = accounts.first().username;
         sess.fullName = accounts.first().fullName;
         sess.employeeCode = accounts.first().employeeCode;
+        sess.permissions = {u"*"_s};
         sess.loggedIn = true;
 
         views::SalaryWorkspacePage page(views::ThemeMode::Light);
@@ -216,6 +217,63 @@ private slots:
         QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminUserEdit")) != nullptr);
         QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminPassEdit")) != nullptr);
         QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminConfirmEdit")) != nullptr);
+    }
+
+    void testRbacSidebarSubTabsAndButtons() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"rbac_ui.db"_s), u"UiSecret123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        modules::auth::SessionRecord sess;
+        sess.accountId = u"test-acc"_s;
+        sess.username = u"limited"_s;
+        sess.fullName = u"Limited User"_s;
+        sess.employeeCode = u"LIM-01"_s;
+        sess.loggedIn = true;
+
+        // 1. Empty permissions: all sidebar nav buttons must be hidden
+        views::SalaryWorkspacePage page(views::ThemeMode::Light);
+        page.refreshContext(sess);
+        for (auto* b : page.findChildren<QPushButton*>(u"SidebarNavBtn"_s)) {
+            QVERIFY(b->isHidden());
+        }
+
+        // 2. Restricted to master.tax.*: only Master sidebar item visible, and MasterPanel shows only 1 sub-tab
+        sess.permissions = {u"master.tax.*"_s};
+        page.refreshContext(sess);
+        int visibleNavCount = 0;
+        QString visibleNavTitle;
+        for (auto* b : page.findChildren<QPushButton*>(u"SidebarNavBtn"_s)) {
+            if (!b->isHidden()) {
+                ++visibleNavCount;
+                visibleNavTitle = b->property("navTitle").toString();
+            }
+        }
+        QCOMPARE(visibleNavCount, 1);
+        QCOMPARE(visibleNavTitle, u"Master"_s);
+
+        views::master::MasterPanel master(QString(), QString(), views::ThemeMode::Light);
+        auto* masterTabBar = master.findChild<QTabBar*>();
+        QVERIFY(masterTabBar != nullptr);
+        QCOMPARE(masterTabBar->count(), 1);
+        QCOMPARE(masterTabBar->tabText(0), u"Pengaturan Pajak"_s);
+
+        // 3. Restricted to salary.view only: Import/Template buttons in SalaryBatchListPanel must be hidden
+        sess.permissions = {u"salary.view"_s};
+        modules::auth::AuthService::setCurrentSession(sess);
+        views::SalaryBatchListPanel salPanel(QString(), QString(), u"Semua"_s, u"Semua"_s, u"test-acc"_s,
+                                             views::ThemeMode::Light);
+        for (auto* b : salPanel.findChildren<QPushButton*>()) {
+            if (b->toolTip().contains(u"Import Excel"_s) || b->toolTip().contains(u"Unduh Template"_s)) {
+                QVERIFY(b->isHidden());
+            }
+        }
+
+        modules::auth::AuthService::setCurrentSession({});
+        db.close();
     }
 };
 

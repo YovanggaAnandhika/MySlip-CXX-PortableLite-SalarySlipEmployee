@@ -1,6 +1,7 @@
 #include "views/components/salary/detail/SalaryBatchDetailTab.h"
 
 #include "core/async/AsyncTaskRunner.h"
+#include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
@@ -72,6 +73,10 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         FramelessModalDialog::notice(u"Berhasil"_s, u"Contoh PDF kosong disimpan:\n%1"_s.arg(p), mode_, this);
     });
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::refresh);
+
+    previewBlankBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
+        {u"salary.pdf.preview"_s, u"salary.pdf.download"_s, u"salary.view"_s}));
+    blankBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s));
 
     bar->addWidget(titleBox, 1);
     bar->addWidget(previewBlankBtn);
@@ -194,6 +199,11 @@ void SalaryBatchDetailTab::refresh() {
                         [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
                 connect(pdfBtn, &QPushButton::clicked, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
                 connect(sendBtn, &QPushButton::clicked, this, [this, itemId]() { onSendEmailForItem(itemId); });
+
+                prevBtn->setVisible(modules::auth::AuthService::hasAnyPermission(
+                    {u"salary.pdf.preview"_s, u"salary.view"_s}));
+                pdfBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s));
+                sendBtn->setVisible(modules::auth::AuthService::hasPermission(u"salary.email.send"_s));
 
                 actLayout->addWidget(prevBtn);
                 actLayout->addWidget(pdfBtn);
