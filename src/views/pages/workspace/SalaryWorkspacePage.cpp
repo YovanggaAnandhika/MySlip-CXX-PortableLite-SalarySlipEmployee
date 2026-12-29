@@ -5,8 +5,7 @@
 #include "modules/organization/OrganizationRepository.h"
 #include "views/components/auth/AccountPages.h"
 #include "views/components/common/WorkspaceUiUtils.h"
-#include "views/components/master/PayrollConfigPages.h"
-#include "views/components/organization/OrganizationPages.h"
+#include "views/components/master/MasterPanel.h"
 #include "views/components/salary/SalaryBatchListPanel.h"
 #include "views/components/salary/detail/SalaryBatchDetailTab.h"
 #include "views/components/salary/detail/SalarySlipDetailTab.h"
@@ -387,7 +386,7 @@ void SalaryWorkspacePage::setupHeaderBar() {
         menu.addSeparator();
         auto* sessionsAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Clock, fg), u"Sesi Login"_s);
         auto* logoutAct = menu.addAction(makeVectorIcon(IconKind::Logout, QColor(u"#EF4444"_s), 16), u"Keluar"_s);
-        connect(sessionsAct, &QAction::triggered, this, [this]() { openOrFocusModuleTab(11, u"Sesi Login"_s); });
+        connect(sessionsAct, &QAction::triggered, this, [this]() { openOrFocusModuleTab(3, u"Sesi Login"_s); });
         connect(logoutAct, &QAction::triggered, this, [this]() {
             if (FramelessModalDialog::confirm(u"Keluar"_s, u"Keluar dari sesi saat ini?"_s, mode_, this, true)) {
                 emit logoutRequested();
@@ -431,8 +430,8 @@ void SalaryWorkspacePage::setupSidebar() {
     auto* inner = new QWidget(scroll);
     inner->setObjectName(u"FormBody"_s);
     auto* vl = new QVBoxLayout(inner);
-    vl->setContentsMargins(10, 12, 10, 12);
-    vl->setSpacing(3);
+    vl->setContentsMargins(8, 12, 8, 12);
+    vl->setSpacing(4);
 
     auto addGroup = [&](const QString& text) {
         auto* lbl = new QLabel(text, inner);
@@ -446,13 +445,13 @@ void SalaryWorkspacePage::setupSidebar() {
         btn->setObjectName(u"SidebarNavBtn"_s);
         btn->setFocusPolicy(Qt::NoFocus);
         btn->setCursor(Qt::PointingHandCursor);
-        btn->setMinimumHeight(48);
+        btn->setMinimumHeight(50);
         btn->setProperty("moduleIdx", idx);
         btn->setProperty("reqPerm", perm);
         btn->setProperty("navTitle", title);
 
         auto* row = new QHBoxLayout(btn);
-        row->setContentsMargins(10, 5, 10, 5);
+        row->setContentsMargins(10, 6, 10, 6);
         row->setSpacing(10);
 
         auto* iconLbl = new QLabel(btn);
@@ -460,8 +459,6 @@ void SalaryWorkspacePage::setupSidebar() {
         iconLbl->setProperty("iconKind", static_cast<int>(iconKind));
         iconLbl->setFixedSize(18, 18);
         iconLbl->setAttribute(Qt::WA_TransparentForMouseEvents);
-        const auto c = SalaryTheme::colors(mode_);
-        iconLbl->setPixmap(ui_utils::makeMenuIcon(iconKind, c.textPrimary).pixmap(16, 16));
 
         auto* textWrap = new QWidget(btn);
         textWrap->setStyleSheet(u"background: transparent; border: none;"_s);
@@ -489,25 +486,16 @@ void SalaryWorkspacePage::setupSidebar() {
     addGroup(u"PAYROLL"_s);
     addNav(0, u"Data Gaji"_s, u"Batch bulanan, CSV & slip PDF"_s, MK::UploadCsv, u"salary.view"_s);
 
-    addGroup(u"MASTER ORGANISASI"_s);
-    addNav(1, u"Perusahaan"_s, u"Data entitas corporations"_s, MK::Building, u"master.org.manage"_s);
-    addNav(2, u"Cabang"_s, u"Kantor cabang perusahaan"_s, MK::Branch, u"master.org.manage"_s);
-    addNav(3, u"Departemen"_s, u"Master departemen karyawan"_s, MK::OrgTree, u"master.org.manage"_s);
-    addNav(4, u"Divisi"_s, u"Master divisi per departemen"_s, MK::OrgTree, u"master.org.manage"_s);
-    addNav(5, u"Jabatan"_s, u"Master job title & level"_s, MK::OrgTree, u"master.org.manage"_s);
-
-    addGroup(u"PAJAK & PENGATURAN"_s);
-    addNav(6, u"Komponen Gaji"_s, u"Pendapatan & potongan gaji"_s, MK::Add, u"master.org.manage"_s);
-    addNav(7, u"Pengaturan Pajak"_s, u"Tarif PPh 21, PPN & BPJS"_s, MK::Tax, u"master.org.manage"_s);
-    addNav(8, u"Kolom Excel / CSV"_s, u"Mapping header file payroll"_s, MK::TableMap, u"master.org.manage"_s);
-
     addGroup(u"AKUN & KEAMANAN"_s);
-    addNav(9, u"Karyawan & Akun"_s, u"Email slip, tgl lahir & role"_s, MK::Users, u"master.account.manage"_s);
-    addNav(10, u"Role & Permission"_s, u"Hak akses & daftar izin"_s, MK::Shield, u"master.account.manage"_s);
-    addNav(11, u"Sesi Login"_s, u"Monitoring sesi aktif"_s, MK::Clock, u"master.account.manage"_s);
+    addNav(1, u"Karyawan & Akun"_s, u"Email slip, tgl lahir & role"_s, MK::Users, u"master.account.manage"_s);
+    addNav(2, u"Role & Permission"_s, u"Hak akses & daftar izin"_s, MK::Shield, u"master.account.manage"_s);
+    addNav(3, u"Sesi Login"_s, u"Monitoring sesi aktif"_s, MK::Clock, u"master.account.manage"_s);
+
+    addGroup(u"MASTER"_s);
+    addNav(4, u"Master"_s, u"Organisasi, komponen, pajak & CSV"_s, MK::OrgTree, u"master.org.manage"_s);
 
     addGroup(u"PENGATURAN EMAIL"_s);
-    addNav(12, u"Konfigurasi SMTP"_s, u"Server pengirim slip PDF"_s, MK::Mail, u"config.smtp.manage"_s);
+    addNav(5, u"Konfigurasi SMTP"_s, u"Server pengirim slip PDF"_s, MK::Mail, u"config.smtp.manage"_s);
 
     vl->addStretch(1);
     scroll->setWidget(inner);
@@ -535,10 +523,18 @@ void SalaryWorkspacePage::setupTabWorkspace() {
                 activeMod = k.section(':', 1, 1).toInt();
             }
         }
+        const auto c = SalaryTheme::colors(mode_);
+        const QColor activeIconCol = (mode_ == ThemeMode::Dark) ? QColor(u"#111318"_s) : c.accentHover;
         for (auto* btn : navButtons_) {
-            btn->setProperty("active", btn->property("moduleIdx").toInt() == activeMod);
+            const bool isActive = (btn->property("moduleIdx").toInt() == activeMod);
+            btn->setProperty("active", isActive);
             btn->style()->unpolish(btn);
             btn->style()->polish(btn);
+            if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
+                const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
+                iconLbl->setPixmap(
+                    ui_utils::makeMenuIcon(kind, isActive ? activeIconCol : c.textSecondary).pixmap(16, 16));
+            }
         }
     });
 
@@ -548,15 +544,21 @@ void SalaryWorkspacePage::setupTabWorkspace() {
 void SalaryWorkspacePage::setupFooterBar() {
     footerBar_ = new QWidget(rightPane_);
     footerBar_->setObjectName(u"WorkspaceFooter"_s);
-    footerBar_->setFixedHeight(32);
+    footerBar_->setAttribute(Qt::WA_StyledBackground, true);
+    footerBar_->setFixedHeight(30);
 
     auto* fl = new QHBoxLayout(footerBar_);
     fl->setContentsMargins(16, 0, 16, 0);
+    fl->setSpacing(12);
     auto* verLbl = new QLabel(QStringLiteral("SALARYREPORT v" SALARYREPORT_APP_VERSION), footerBar_);
-    auto* hintLbl = new QLabel(u"2× Klik Baris: Buka Detail & Preview  ·  Ctrl+W: Tutup Tab"_s, footerBar_);
+    verLbl->setObjectName(u"MutedLbl"_s);
+    verLbl->setStyleSheet(u"font-size: 11px; font-weight: 600;"_s);
+    auto* hintLbl = new QLabel(u"2× Klik Baris: Detail & Preview  ·  Ctrl+W: Tutup Tab  ·  F7: Tema"_s, footerBar_);
     hintLbl->setObjectName(u"MutedLbl"_s);
+    hintLbl->setStyleSheet(u"font-size: 11px;"_s);
     footerStatusLbl_ = new QLabel(u"SQLCipher AES-256 Aktif"_s, footerBar_);
     footerStatusLbl_->setObjectName(u"MutedLbl"_s);
+    footerStatusLbl_->setStyleSheet(u"font-size: 11px; font-weight: 600;"_s);
 
     fl->addWidget(verLbl);
     fl->addStretch(1);
@@ -683,10 +685,12 @@ void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
         tb->applyTheme(mode_);
     }
     const auto c = SalaryTheme::colors(mode_);
+    const QColor activeIconCol = (mode_ == ThemeMode::Dark) ? QColor(u"#111318"_s) : c.accentHover;
     for (auto* btn : navButtons_) {
+        const bool isActive = btn->property("active").toBool();
         if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
             const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
-            iconLbl->setPixmap(ui_utils::makeMenuIcon(kind, c.textPrimary).pixmap(16, 16));
+            iconLbl->setPixmap(ui_utils::makeMenuIcon(kind, isActive ? activeIconCol : c.textSecondary).pixmap(16, 16));
         }
     }
     applyHeaderVisuals();
@@ -840,61 +844,26 @@ QWidget* SalaryWorkspacePage::createModuleWidget(int moduleIdx) {
         return p;
     }
     case 1: {
-        auto* p = new organization::CorporationListPage(mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 2: {
-        auto* p = new organization::BranchListPage(activeCorpId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 3: {
-        auto* p = new organization::DepartmentListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 4: {
-        auto* p = new organization::DivisionListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 5: {
-        auto* p = new organization::JobTitleListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 6: {
-        auto* p = new master::SalaryComponentListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 7: {
-        auto* p = new master::TaxConfigListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 8: {
-        auto* p = new master::CsvMappingListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
-        bindFormSignals(p);
-        return p;
-    }
-    case 9: {
         auto* p = new auth::AccountListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
         bindFormSignals(p);
         return p;
     }
-    case 10: {
+    case 2: {
         auto* p = new auth::RoleListPage(activeCorpId_, activeBranchId_, mode_, tabWidget_);
         bindFormSignals(p);
         return p;
     }
-    case 11: {
+    case 3: {
         auto* p = new auth::SessionListPage(activeCorpId_, activeBranchId_, tabWidget_);
         connect(p, &auth::SessionListPage::openFormTabRequested, this, &SalaryWorkspacePage::openFormTab);
         return p;
     }
-    case 12: {
+    case 4: {
+        auto* p = new master::MasterPanel(activeCorpId_, activeBranchId_, mode_, tabWidget_);
+        bindFormSignals(p);
+        return p;
+    }
+    case 5: {
         auto* p = new SmtpConfigPanel(activeCorpId_, activeBranchId_, mode_, tabWidget_);
         bindFormSignals(p);
         return p;

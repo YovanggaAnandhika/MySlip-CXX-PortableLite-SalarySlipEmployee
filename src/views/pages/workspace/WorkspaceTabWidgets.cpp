@@ -89,17 +89,17 @@ WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QSt
     auto* btnSalary = new QPushButton(u"Data Gaji (Payroll)"_s, this);
     btnSalary->setObjectName(u"PrimaryBtn"_s);
     auto* btnAccounts = new QPushButton(u"Karyawan && Akun"_s, this);
-    auto* btnTax = new QPushButton(u"Pengaturan Pajak"_s, this);
+    auto* btnMaster = new QPushButton(u"Master Data"_s, this);
     auto* btnSmtp = new QPushButton(u"Konfigurasi SMTP"_s, this);
 
     connect(btnSalary, &QPushButton::clicked, this, [openFn]() { openFn(0, u"Data Gaji"_s); });
-    connect(btnAccounts, &QPushButton::clicked, this, [openFn]() { openFn(9, u"Karyawan && Akun"_s); });
-    connect(btnTax, &QPushButton::clicked, this, [openFn]() { openFn(7, u"Pengaturan Pajak"_s); });
-    connect(btnSmtp, &QPushButton::clicked, this, [openFn]() { openFn(12, u"Konfigurasi SMTP"_s); });
+    connect(btnAccounts, &QPushButton::clicked, this, [openFn]() { openFn(1, u"Karyawan && Akun"_s); });
+    connect(btnMaster, &QPushButton::clicked, this, [openFn]() { openFn(4, u"Master"_s); });
+    connect(btnSmtp, &QPushButton::clicked, this, [openFn]() { openFn(5, u"Konfigurasi SMTP"_s); });
 
     btnRow->addWidget(btnSalary);
     btnRow->addWidget(btnAccounts);
-    btnRow->addWidget(btnTax);
+    btnRow->addWidget(btnMaster);
     btnRow->addWidget(btnSmtp);
 
     layout->addWidget(title);
