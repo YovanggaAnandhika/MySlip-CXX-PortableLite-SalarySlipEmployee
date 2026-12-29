@@ -41,7 +41,7 @@ public:
 
         auto* subLbl = new QLabel(subtitle, headerWrap);
         subLbl->setWordWrap(true);
-        subLbl->setObjectName(u"MutedLbl"_s);
+        subLbl->setObjectName(QStringLiteral("MutedLbl"));
 
         searchEdit_ = new QLineEdit(headerWrap);
         searchEdit_->setPlaceholderText(QStringLiteral("Ketik untuk mencari..."));
