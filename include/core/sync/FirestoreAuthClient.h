@@ -4,6 +4,8 @@
 
 #include <QMutex>
 #include <QString>
+#include <atomic>
+#include <functional>
 #include <qtypes.h>
 
 namespace salaryreport::core::sync {
@@ -22,6 +24,9 @@ public:
     virtual HttpResponse postJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken) = 0;
     virtual HttpResponse postForm(const QString& url, const QByteArray& formBody) = 0;
     virtual HttpResponse getJson(const QString& url, const QString& bearerToken) = 0;
+    virtual HttpResponse streamPostJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken,
+                                        const std::function<bool(const QByteArray& chunk)>& onChunk,
+                                        const std::atomic<bool>& keepAlive) = 0;
 };
 
 class CurlFirestoreTransport final : public IFirestoreTransport {
@@ -29,6 +34,9 @@ public:
     HttpResponse postJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken) override;
     HttpResponse postForm(const QString& url, const QByteArray& formBody) override;
     HttpResponse getJson(const QString& url, const QString& bearerToken) override;
+    HttpResponse streamPostJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken,
+                                const std::function<bool(const QByteArray& chunk)>& onChunk,
+                                const std::atomic<bool>& keepAlive) override;
 };
 
 class FirestoreAuthClient {

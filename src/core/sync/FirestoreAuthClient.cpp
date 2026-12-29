@@ -87,6 +87,80 @@ HttpResponse CurlFirestoreTransport::getJson(const QString& url, const QString& 
     return performCurlRequest(url, {}, nullptr, bearerToken, false);
 }
 
+namespace {
+struct StreamCtx {
+    const std::function<bool(const QByteArray&)>* onChunk{nullptr};
+    const std::atomic<bool>* keepAlive{nullptr};
+    quint64 rxBytes{0};
+    QByteArray errorBody;
+};
+
+size_t streamWriteCb(void* contents, size_t size, size_t nmemb, void* userp) {
+    const size_t total = size * nmemb;
+    auto* ctx = static_cast<StreamCtx*>(userp);
+    ctx->rxBytes += static_cast<quint64>(total);
+    if (ctx->keepAlive && !ctx->keepAlive->load(std::memory_order_acquire)) return 0;
+    const QByteArray chunk(static_cast<const char*>(contents), static_cast<qsizetype>(total));
+    if (ctx->errorBody.size() < 4096) ctx->errorBody.append(chunk.left(4096 - ctx->errorBody.size()));
+    if (ctx->onChunk && !(*ctx->onChunk)(chunk)) return 0;
+    return total;
+}
+
+int streamProgressCb(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    const auto* keepAlive = static_cast<const std::atomic<bool>*>(clientp);
+    return (keepAlive && !keepAlive->load(std::memory_order_acquire)) ? 1 : 0;
+}
+} // namespace
+
+HttpResponse CurlFirestoreTransport::streamPostJson(const QString& url, const QByteArray& jsonBody,
+                                                    const QString& bearerToken,
+                                                    const std::function<bool(const QByteArray& chunk)>& onChunk,
+                                                    const std::atomic<bool>& keepAlive) {
+    HttpResponse resp;
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        resp.error = u"Gagal inisialisasi libcurl."_s;
+        return resp;
+    }
+
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Content-Type: application/json; charset=utf-8");
+    QByteArray authHeader;
+    if (!bearerToken.isEmpty()) {
+        authHeader = ("Authorization: Bearer " + bearerToken).toUtf8();
+        headers = curl_slist_append(headers, authHeader.constData());
+    }
+
+    StreamCtx ctx{&onChunk, &keepAlive, 0, {}};
+    const QByteArray urlUtf8 = url.toUtf8();
+    curl_easy_setopt(curl, CURLOPT_URL, urlUtf8.constData());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonBody.constData());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(jsonBody.size()));
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, streamWriteCb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &ctx);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, streamProgressCb);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &keepAlive);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 90L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+
+    const CURLcode rc = curl_easy_perform(curl);
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &resp.statusCode);
+    if (rc != CURLE_OK && keepAlive.load(std::memory_order_acquire)) {
+        resp.error = QString::fromUtf8(curl_easy_strerror(rc));
+    }
+    resp.body = ctx.errorBody;
+    resp.txBytes = static_cast<quint64>(jsonBody.size());
+    resp.rxBytes = ctx.rxBytes;
+
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return resp;
+}
+
 QString FirestoreAuthClient::signJwtRs256(const FirestoreServiceAccount& sa, qint64 nowEpochSecs, QString* errOut) {
     if (!sa.isConfigured()) {
         if (errOut) *errOut = u"Konfigurasi Service Account Firestore belum diisi."_s;
