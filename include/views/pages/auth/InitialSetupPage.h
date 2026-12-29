@@ -36,6 +36,7 @@ private slots:
 
 private:
     void updateStepVisuals();
+    void setErrorMessage(const QString& msg);
 
     ThemeMode mode_{ThemeMode::Light};
     QWidget* topBar_{nullptr};
@@ -56,7 +57,8 @@ private:
     QWidget* matchDot_{nullptr};
     QLabel* matchLbl_{nullptr};
     QProgressBar* progressBar_{nullptr};
-    QLabel* errorLbl_{nullptr};
+    QLabel* errorLbl1_{nullptr};
+    QLabel* errorLbl2_{nullptr};
     QPushButton* backBtn_{nullptr};
     QPushButton* nextBtn_{nullptr};
     QPushButton* submitBtn_{nullptr};

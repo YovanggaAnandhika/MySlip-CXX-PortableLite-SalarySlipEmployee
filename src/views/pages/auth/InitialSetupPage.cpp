@@ -25,11 +25,11 @@ namespace salaryreport::views {
 
 namespace {
 
-QWidget* makeCenteredStepPage(QWidget* parent, QWidget*& outContentBox) {
+QWidget* makeCenteredStepPage(QWidget* parent, QWidget*& outContentBox, QLabel*& outErrorLbl) {
     auto* page = new QWidget(parent);
     auto* outer = new QVBoxLayout(page);
     outer->setContentsMargins(48, 24, 48, 24);
-    outer->addStretch(1);
+    outer->addStretch(2);
 
     auto* row = new QHBoxLayout();
     row->addStretch(1);
@@ -41,6 +41,15 @@ QWidget* makeCenteredStepPage(QWidget* parent, QWidget*& outContentBox) {
     row->addStretch(1);
 
     outer->addLayout(row);
+    outer->addStretch(1);
+
+    outErrorLbl = new QLabel(page);
+    outErrorLbl->setWordWrap(true);
+    outErrorLbl->setAlignment(Qt::AlignCenter);
+    outErrorLbl->setStyleSheet(u"color: #EF4444; font-size: 12.5px; font-weight: 600; padding: 0 32px;"_s);
+    outErrorLbl->setVisible(false);
+    outer->addWidget(outErrorLbl);
+
     outer->addStretch(1);
     return page;
 }
@@ -128,7 +137,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
 
     // Step 1: Database Location
     QWidget* box1 = nullptr;
-    auto* page1 = makeCenteredStepPage(stepStack_, box1);
+    auto* page1 = makeCenteredStepPage(stepStack_, box1, errorLbl1_);
     auto* p1Lay = new QVBoxLayout(box1);
     p1Lay->setContentsMargins(0, 0, 0, 0);
     p1Lay->setSpacing(10);
@@ -178,7 +187,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
 
     // Step 2: One-Way Passphrase
     QWidget* box2 = nullptr;
-    auto* page2 = makeCenteredStepPage(stepStack_, box2);
+    auto* page2 = makeCenteredStepPage(stepStack_, box2, errorLbl2_);
     auto* p2Lay = new QVBoxLayout(box2);
     p2Lay->setContentsMargins(0, 0, 0, 0);
     p2Lay->setSpacing(10);
@@ -283,14 +292,6 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     stepStack_->addWidget(page2);
 
     root->addWidget(stepStack_, 1);
-
-    // Inline error & progress bar right above bottom bar
-    errorLbl_ = new QLabel(this);
-    errorLbl_->setWordWrap(true);
-    errorLbl_->setAlignment(Qt::AlignCenter);
-    errorLbl_->setStyleSheet(u"color: #EF4444; font-size: 12.5px; font-weight: 600; padding: 6px 32px;"_s);
-    errorLbl_->setVisible(false);
-    root->addWidget(errorLbl_);
 
     progressBar_ = new QProgressBar(this);
     progressBar_->setFixedHeight(4);
@@ -482,8 +483,17 @@ void InitialSetupPage::updatePasswordFeedback() {
     }
 }
 
+void InitialSetupPage::setErrorMessage(const QString& msg) {
+    const bool hasErr = !msg.isEmpty();
+    for (QLabel* lbl : {errorLbl1_, errorLbl2_}) {
+        if (!lbl) continue;
+        lbl->setText(msg);
+        lbl->setVisible(hasErr);
+    }
+}
+
 void InitialSetupPage::goToStep(int step) {
-    errorLbl_->setVisible(false);
+    setErrorMessage({});
     stepStack_->setCurrentIndex(step);
     updateStepVisuals();
     if (step == 0) {
@@ -500,8 +510,7 @@ void InitialSetupPage::refreshFromConfig() {
     dbPassEdit_->clear();
     dbPassConfirmEdit_->clear();
     if (weakApproveSwitch_) weakApproveSwitch_->setChecked(false, false);
-    errorLbl_->clear();
-    errorLbl_->setVisible(false);
+    setErrorMessage({});
     progressBar_->setVisible(false);
     if (submitBtn_) submitBtn_->setEnabled(true);
     if (backBtn_) backBtn_->setEnabled(true);
@@ -509,41 +518,36 @@ void InitialSetupPage::refreshFromConfig() {
 }
 
 void InitialSetupPage::onNextFromPath() {
-    errorLbl_->setVisible(false);
+    setErrorMessage({});
     if (dbPathEdit_->text().trimmed().isEmpty()) {
-        errorLbl_->setText(u"Lokasi database tidak boleh kosong."_s);
-        errorLbl_->setVisible(true);
+        setErrorMessage(u"Lokasi database tidak boleh kosong."_s);
         return;
     }
     goToStep(1);
 }
 
 void InitialSetupPage::onCreateSetup() {
-    errorLbl_->setVisible(false);
+    setErrorMessage({});
     const QString dbPath = dbPathEdit_->text().trimmed();
     const QString pass = dbPassEdit_->text();
     const QString confirm = dbPassConfirmEdit_->text();
 
     if (dbPath.isEmpty()) {
         goToStep(0);
-        errorLbl_->setText(u"Lokasi database tidak boleh kosong."_s);
-        errorLbl_->setVisible(true);
+        setErrorMessage(u"Lokasi database tidak boleh kosong."_s);
         return;
     }
     if (pass.size() < 4) {
-        errorLbl_->setText(u"Passphrase wajib diisi minimal 4 karakter."_s);
-        errorLbl_->setVisible(true);
+        setErrorMessage(u"Passphrase wajib diisi minimal 4 karakter."_s);
         return;
     }
     if (evaluatePasswordStrength(pass).isWeak && (!weakApproveSwitch_ || !weakApproveSwitch_->isChecked())) {
-        errorLbl_->setText(
+        setErrorMessage(
             u"Passphrase masih lemah atau kurang kuat. Perkuat passphrase atau aktifkan persetujuan password lemah."_s);
-        errorLbl_->setVisible(true);
         return;
     }
     if (pass != confirm) {
-        errorLbl_->setText(u"Konfirmasi passphrase tidak sama."_s);
-        errorLbl_->setVisible(true);
+        setErrorMessage(u"Konfirmasi passphrase tidak sama."_s);
         return;
     }
 
@@ -574,8 +578,7 @@ void InitialSetupPage::onCreateSetup() {
             submitBtn_->setEnabled(true);
             backBtn_->setEnabled(true);
             if (!res.ok) {
-                errorLbl_->setText(res.error);
-                errorLbl_->setVisible(true);
+                setErrorMessage(res.error);
                 return;
             }
             emit setupCompleted();
