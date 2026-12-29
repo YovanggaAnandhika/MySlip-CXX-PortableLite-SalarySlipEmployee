@@ -10,8 +10,10 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSvgRenderer>
 #include <QVBoxLayout>
 
 using namespace Qt::StringLiterals;
@@ -54,6 +56,20 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     cardLayout->setContentsMargins(0, 0, 0, 0);
     cardLayout->setSpacing(10);
 
+    auto* logoLbl = new QLabel(formContainer);
+    logoLbl->setFixedSize(56, 56);
+    logoLbl->setAlignment(Qt::AlignCenter);
+    logoLbl->setStyleSheet(u"background: transparent; border: none;"_s);
+    {
+        QPixmap pm(112, 112);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
+        renderer.render(&p, QRectF(0, 0, 112, 112));
+        pm.setDevicePixelRatio(2.0);
+        logoLbl->setPixmap(pm);
+    }
+
     auto* brandLbl = new QLabel(QStringLiteral(SALARYREPORT_BRAND_UPPER), formContainer);
     brandLbl->setAlignment(Qt::AlignCenter);
     brandLbl->setStyleSheet(u"font-size: 28px; font-weight: 900; letter-spacing: 2px; background: transparent;"_s);
@@ -61,6 +77,8 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     subLbl->setObjectName(u"MutedLbl"_s);
     subLbl->setAlignment(Qt::AlignCenter);
     subLbl->setStyleSheet(u"font-size: 13px; font-weight: 500;"_s);
+    cardLayout->addWidget(logoLbl, 0, Qt::AlignCenter);
+    cardLayout->addSpacing(4);
     cardLayout->addWidget(brandLbl);
     cardLayout->addWidget(subLbl);
     cardLayout->addSpacing(18);
@@ -72,7 +90,7 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     usernameEdit_ = new QLineEdit(formContainer);
     usernameEdit_->setFixedHeight(50);
     usernameEdit_->setClearButtonEnabled(true);
-    usernameEdit_->setPlaceholderText(u"admin / email@perusahaan.co.id"_s);
+    usernameEdit_->setPlaceholderText(u"superadmin / email@perusahaan.co.id"_s);
     usernameEdit_->setStyleSheet(
         u"QLineEdit { min-height: 48px; max-height: 50px; font-size: 14px; padding: 0px 14px; border-radius: 10px; }"_s);
     connect(usernameEdit_, &QLineEdit::returnPressed, this, [this]() { passwordEdit_->setFocus(); });
