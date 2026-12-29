@@ -5,6 +5,8 @@
 
 #include <QVector>
 #include <QWidget>
+#include <atomic>
+#include <memory>
 
 class QTableWidget;
 
@@ -41,6 +43,7 @@ private:
     QVector<modules::salary::InvoiceSalaryRecord> batches_;
     QTableWidget* table_{nullptr};
     PaginationBar* pagination_{nullptr};
+    std::shared_ptr<std::atomic_uint64_t> loadGen_{std::make_shared<std::atomic_uint64_t>(0)};
 };
 
 } // namespace salaryreport::views

@@ -4,6 +4,8 @@
 #include "views/theme/SalaryTheme.h"
 
 #include <QWidget>
+#include <atomic>
+#include <memory>
 
 class QLabel;
 class QTableWidget;
@@ -42,6 +44,7 @@ private:
     QLabel* headerLbl_{nullptr};
     QTableWidget* table_{nullptr};
     PaginationBar* pagination_{nullptr};
+    std::shared_ptr<std::atomic_uint64_t> loadGen_{std::make_shared<std::atomic_uint64_t>(0)};
 };
 
 } // namespace salaryreport::views
