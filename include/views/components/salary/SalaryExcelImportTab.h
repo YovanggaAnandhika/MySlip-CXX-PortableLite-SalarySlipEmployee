@@ -8,7 +8,6 @@
 #include <atomic>
 #include <memory>
 
-class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QProgressBar;
@@ -20,6 +19,7 @@ class QTableWidget;
 namespace salaryreport::views {
 
 class PaginationBar;
+class RelationSuggestInput;
 
 class SalaryExcelImportTab final : public QWidget {
     Q_OBJECT
@@ -51,7 +51,7 @@ private:
 
     QPushButton* changeFileBtn_{nullptr};
     QPushButton* saveBtn_{nullptr};
-    QComboBox* monthCombo_{nullptr};
+    RelationSuggestInput* monthSuggest_{nullptr};
     QSpinBox* yearSpin_{nullptr};
     QDoubleSpinBox* ppnSpin_{nullptr};
     QLabel* summaryLbl_{nullptr};

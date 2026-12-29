@@ -7,11 +7,11 @@
 #include "modules/salary/SalaryRepository.h"
 #include "modules/salary/SalaryService.h"
 #include "views/components/common/PaginationBar.h"
+#include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/theme/HiDpiIconFactory.h"
 
-#include <QComboBox>
 #include <QDate>
 #include <QDoubleSpinBox>
 #include <QDragEnterEvent>
@@ -21,7 +21,6 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QListView>
 #include <QLocale>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -217,16 +216,15 @@ SalaryExcelImportTab::SalaryExcelImportTab(const QString& corpId, const QString&
     auto* ctrlRow = new QHBoxLayout();
     ctrlRow->setSpacing(12);
 
-    monthCombo_ = new QComboBox(ctrlBar);
-    auto* monthView = new QListView(monthCombo_);
-    monthView->setUniformItemSizes(true);
-    monthCombo_->setView(monthView);
-    monthCombo_->setMaxVisibleItems(8);
-    monthCombo_->setMinimumWidth(148);
+    monthSuggest_ = new RelationSuggestInput(u"Ketik atau pilih bulan..."_s, ctrlBar);
+    monthSuggest_->setMinimumWidth(180);
+    QVector<SuggestOption> monthOpts;
     for (int m = 1; m <= 12; ++m) {
-        monthCombo_->addItem(modules::salary::SalaryService::monthNameId(m), m);
+        monthOpts.append({QString::number(m), modules::salary::SalaryService::monthNameId(m),
+                          u"%1"_s.arg(m, 2, 10, QChar('0'))});
     }
-    monthCombo_->setCurrentIndex(QDate::currentDate().month() - 1);
+    monthSuggest_->setOptions(monthOpts);
+    monthSuggest_->setSelectedId(QString::number(QDate::currentDate().month()));
 
     yearSpin_ = new QSpinBox(ctrlBar);
     yearSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
@@ -249,7 +247,7 @@ SalaryExcelImportTab::SalaryExcelImportTab(const QString& corpId, const QString&
         if (!filePath_.isEmpty()) startParsingFile(filePath_);
     });
 
-    ctrlRow->addWidget(makeFieldBlock(u"Bulan Periode"_s, monthCombo_, ctrlBar, true));
+    ctrlRow->addWidget(makeFieldBlock(u"Bulan Periode"_s, monthSuggest_, ctrlBar, true));
     ctrlRow->addWidget(makeFieldBlock(u"Tahun"_s, yearSpin_, ctrlBar, true));
     ctrlRow->addWidget(makeFieldBlock(u"PPN %"_s, ppnSpin_, ctrlBar));
     ctrlRow->addWidget(reparseBtn, 0, Qt::AlignBottom);
@@ -363,10 +361,16 @@ void SalaryExcelImportTab::renderPreviewPage() {
 void SalaryExcelImportTab::onSaveBatch() {
     if (parseResult_.items.isEmpty()) return;
 
+    const int selectedMonth = monthSuggest_->selectedId().toInt();
+    if (selectedMonth < 1 || selectedMonth > 12) {
+        FramelessModalDialog::notice(u"Validasi"_s, u"Pilih bulan periode yang valid."_s, mode_, this);
+        return;
+    }
+
     modules::salary::InvoiceSalaryRecord batch;
     batch.corporationId = corpId_;
     batch.branchId = branchId_;
-    batch.periodMonth = monthCombo_->currentData().toInt();
+    batch.periodMonth = selectedMonth;
     batch.periodYear = yearSpin_->value();
     batch.periodLabel =
         u"%1 %2"_s.arg(modules::salary::SalaryService::monthNameId(batch.periodMonth)).arg(batch.periodYear);
