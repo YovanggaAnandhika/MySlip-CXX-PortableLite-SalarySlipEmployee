@@ -1,4 +1,5 @@
 #include "database/DatabaseManager.h"
+#include "database/LocalDbConfig.h"
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
 #include "modules/auth/AuthRepository.h"
@@ -8,11 +9,15 @@
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/common/tabs/LazySubTabHost.h"
 #include "views/components/master/MasterPanel.h"
+#include "views/dialogs/auth/LocalConfigDrawer.h"
+#include "views/dialogs/auth/SeederModeDialog.h"
+#include "views/pages/auth/InitialSetupPage.h"
 #include "views/pages/workspace/SalaryWorkspacePage.h"
 #include "views/pages/workspace/WorkspaceTabWidgets.h"
 
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTabBar>
 #include <QTableWidget>
@@ -141,6 +146,24 @@ private slots:
         QCOMPARE(views::ui_utils::parseGroupedCurrency(edit.text()), 5000000.0);
         QCOMPARE(views::ui_utils::formatGroupedNumber(123456789), u"123.456.789"_s);
         QCOMPARE(modules::salary::PdfSlipGenerator::formatCurrencyId(319675000.0), u"Rp 319.675.000"_s);
+    }
+
+    void testOneWaySetupDrawerAndMigrateModeDialog() {
+        QVERIFY(database::LocalDbConfig::defaultDbPath().endsWith(u"myslip.db"_s));
+
+        views::InitialSetupPage setupPage;
+        auto edits = setupPage.findChildren<QLineEdit*>();
+        QCOMPARE(edits.size(), 3); // DB path, passphrase, confirm passphrase
+
+        views::LocalConfigDrawer drawer(views::ThemeMode::Light);
+        QCOMPARE(drawer.findChildren<QLineEdit*>().size(), 0); // Text-only DB path, no passphrase input
+
+        views::MigrateModeDialog migDlg(views::ThemeMode::Light);
+        auto* list = migDlg.findChild<QListWidget*>();
+        QVERIFY(list != nullptr);
+        QCOMPARE(list->count(), 2);
+        QVERIFY(!(list->item(0)->flags() & Qt::ItemIsEnabled)); // Latest migration disabled
+        QVERIFY(list->item(1)->flags() & Qt::ItemIsEnabled);    // Migrate Fresh enabled
     }
 };
 

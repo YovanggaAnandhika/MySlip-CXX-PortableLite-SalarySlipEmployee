@@ -9,6 +9,7 @@
 #include "views/pages/workspace/SalaryWorkspacePage.h"
 
 #include <QApplication>
+#include <QFile>
 #include <QKeyEvent>
 #include <QSettings>
 #include <QStackedWidget>
