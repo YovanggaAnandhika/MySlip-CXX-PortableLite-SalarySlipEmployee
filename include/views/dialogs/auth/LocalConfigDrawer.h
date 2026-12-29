@@ -6,7 +6,6 @@
 #include <QWidget>
 
 class QLabel;
-class QLineEdit;
 class QPropertyAnimation;
 class QPushButton;
 
@@ -20,11 +19,12 @@ public:
     void setThemeMode(ThemeMode mode);
     void openDrawer();
     void closeDrawer();
+    void refreshState();
     bool isOpen() const { return isOpen_; }
 
 signals:
-    void saved(const database::LocalDbConfig& config);
     void databaseReady();
+    void migrateFreshCompleted();
     void closed();
 
 protected:
@@ -35,8 +35,8 @@ private:
     void setupUi();
     void applyTheme();
     void loadFromSettings();
-    void onBrowseSqlite();
-    void onTestAndSave(bool runMigrate);
+    void updateSeederVisibility();
+    bool hasSeededAccounts() const;
 
     ThemeMode theme_{ThemeMode::Dark};
     bool isOpen_{false};
@@ -45,14 +45,11 @@ private:
 
     QLabel* titleLbl_{nullptr};
     QLabel* subLbl_{nullptr};
-    QLineEdit* sqlitePathEdit_{nullptr};
-    QPushButton* browseBtn_{nullptr};
-    QLineEdit* passphraseEdit_{nullptr};
+    QLabel* dbPathValueLbl_{nullptr};
     QLabel* statusLbl_{nullptr};
-    QPushButton* testBtn_{nullptr};
     QPushButton* migrateBtn_{nullptr};
     QPushButton* seedBtn_{nullptr};
-    QPushButton* saveBtn_{nullptr};
+    QPushButton* doneBtn_{nullptr};
     QPushButton* closeBtn_{nullptr};
 };
 

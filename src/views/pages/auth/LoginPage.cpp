@@ -131,6 +131,7 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     f6->setContext(Qt::WidgetWithChildrenShortcut);
     connect(f6, &QShortcut::activated, this, toggleDrawer);
     connect(drawer_, &LocalConfigDrawer::databaseReady, this, &LoginPage::refreshDbStatus);
+    connect(drawer_, &LocalConfigDrawer::migrateFreshCompleted, this, &LoginPage::migrateFreshRequested);
 
     refreshDbStatus();
 }
@@ -148,6 +149,7 @@ void LoginPage::setThemeMode(ThemeMode mode) {
 }
 
 void LoginPage::refreshDbStatus() {
+    if (drawer_) drawer_->refreshState();
 }
 
 void LoginPage::resetForm() {

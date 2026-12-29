@@ -4,6 +4,7 @@
 
 class QLabel;
 class QLineEdit;
+class QProgressBar;
 class QPushButton;
 
 namespace salaryreport::views {
@@ -16,7 +17,6 @@ public:
 
 signals:
     void setupCompleted();
-    void backToLogin();
 
 private slots:
     void onCreateSetup();
@@ -24,15 +24,10 @@ private slots:
 private:
     QLineEdit* dbPathEdit_{nullptr};
     QLineEdit* dbPassEdit_{nullptr};
-    QLineEdit* corpCodeEdit_{nullptr};
-    QLineEdit* corpNameEdit_{nullptr};
-    QLineEdit* branchCodeEdit_{nullptr};
-    QLineEdit* branchNameEdit_{nullptr};
-    QLineEdit* adminUserEdit_{nullptr};
-    QLineEdit* adminNameEdit_{nullptr};
-    QLineEdit* adminEmailEdit_{nullptr};
-    QLineEdit* adminPassEdit_{nullptr};
+    QLineEdit* dbPassConfirmEdit_{nullptr};
+    QProgressBar* progressBar_{nullptr};
     QLabel* errorLbl_{nullptr};
+    QPushButton* submitBtn_{nullptr};
 };
 
 } // namespace salaryreport::views

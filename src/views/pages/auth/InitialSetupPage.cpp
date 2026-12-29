@@ -1,22 +1,19 @@
 #include "views/pages/auth/InitialSetupPage.h"
 
-#include "core/crypto/PasswordHasher.h"
+#include "core/async/AsyncTaskRunner.h"
 #include "database/DatabaseManager.h"
 #include "database/LocalDbConfig.h"
 #include "database/MigrationRunner.h"
-#include "modules/auth/AuthRepository.h"
-#include "modules/organization/OrganizationRepository.h"
+#include "views/theme/HiDpiIconFactory.h"
 
 #include <QFileDialog>
-#include <QFormLayout>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QProgressBar>
 #include <QPushButton>
-#include <QScrollArea>
+#include <QSvgRenderer>
 #include <QVBoxLayout>
-#include <sqlite3.h>
 
 using namespace Qt::StringLiterals;
 
@@ -25,190 +22,187 @@ namespace salaryreport::views {
 InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     setObjectName(u"InitialSetupPage"_s);
 
-    auto* outer = new QVBoxLayout(this);
-    outer->setContentsMargins(32, 24, 32, 24);
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(24, 24, 24, 24);
+    root->addStretch(1);
 
-    auto* scroll = new QScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    outer->addWidget(scroll);
+    auto* centerRow = new QHBoxLayout();
+    centerRow->addStretch(1);
 
-    auto* container = new QWidget(scroll);
-    scroll->setWidget(container);
-    auto* cLayout = new QHBoxLayout(container);
+    auto* formContainer = new QWidget(this);
+    formContainer->setFixedWidth(400);
+    auto* form = new QVBoxLayout(formContainer);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setSpacing(6);
 
-    auto* card = new QFrame(container);
-    card->setObjectName(u"CardBox"_s);
-    card->setFixedWidth(560);
-    auto* formWrap = new QVBoxLayout(card);
-    formWrap->setContentsMargins(28, 24, 28, 24);
-    formWrap->setSpacing(12);
+    auto* logoLbl = new QLabel(formContainer);
+    logoLbl->setFixedSize(48, 48);
+    logoLbl->setAlignment(Qt::AlignCenter);
+    {
+        QPixmap pm(96, 96);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
+        renderer.render(&p, QRectF(0, 0, 96, 96));
+        pm.setDevicePixelRatio(2.0);
+        logoLbl->setPixmap(pm);
+    }
 
-    auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), card);
-    title->setStyleSheet(u"font-size: 20px; font-weight: 800;"_s);
-    auto* sub = new QLabel(u"Atur database SQLite terenkripsi (SQLCipher), Perusahaan, Cabang Pusat, dan Akun Admin."_s,
-                           card);
-    sub->setWordWrap(true);
+    auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), formContainer);
+    title->setStyleSheet(u"font-size: 22px; font-weight: 800; letter-spacing: 0.8px;"_s);
+    title->setAlignment(Qt::AlignCenter);
+
+    auto* sub = new QLabel(u"Atur lokasi database terenkripsi & passphrase (one-way)"_s, formContainer);
     sub->setObjectName(u"MutedLbl"_s);
-    formWrap->addWidget(title);
-    formWrap->addWidget(sub);
+    sub->setWordWrap(true);
+    sub->setAlignment(Qt::AlignCenter);
 
-    auto* form = new QFormLayout();
-    form->setSpacing(10);
+    form->addWidget(logoLbl, 0, Qt::AlignCenter);
+    form->addSpacing(4);
+    form->addWidget(title);
+    form->addWidget(sub);
+    form->addSpacing(18);
 
-    dbPathEdit_ = new QLineEdit(card);
-    auto* browseBtn = new QPushButton(u"Pilih..."_s, card);
+    auto* lblPath = new QLabel(u"LOKASI DATABASE (.DB)"_s, formContainer);
+    lblPath->setObjectName(u"FormFieldLabel"_s);
+    form->addWidget(lblPath);
+
+    auto* dbRow = new QHBoxLayout();
+    dbRow->setSpacing(6);
+    dbPathEdit_ = new QLineEdit(formContainer);
+    dbPathEdit_->setFixedHeight(38);
+    dbPathEdit_->setPlaceholderText(u"/path/to/myslip.db"_s);
+    auto* browseBtn = new QPushButton(u"Pilih"_s, formContainer);
+    browseBtn->setFixedHeight(38);
+    browseBtn->setCursor(Qt::PointingHandCursor);
     connect(browseBtn, &QPushButton::clicked, this, [this]() {
-        const QString p = QFileDialog::getSaveFileName(this, u"Simpan File SQLCipher"_s, dbPathEdit_->text(),
-                                                       u"SQLite (*.db)"_s, nullptr, QFileDialog::DontConfirmOverwrite);
+        const QString p = QFileDialog::getSaveFileName(this, u"Lokasi Database SQLCipher"_s, dbPathEdit_->text(),
+                                                       u"SQLite Database (*.db *.sqlite)"_s, nullptr,
+                                                       QFileDialog::DontConfirmOverwrite);
         if (!p.isEmpty()) dbPathEdit_->setText(p);
     });
-    auto* dbRow = new QHBoxLayout();
     dbRow->addWidget(dbPathEdit_, 1);
     dbRow->addWidget(browseBtn);
-    form->addRow(u"Path SQLite (.db)"_s, dbRow);
+    form->addLayout(dbRow);
+    form->addSpacing(8);
 
-    dbPassEdit_ = new QLineEdit(card);
-    dbPassEdit_->setEchoMode(QLineEdit::Password);
-    dbPassEdit_->setPlaceholderText(u"Passphrase enkripsi SQLCipher"_s);
-    form->addRow(u"Passphrase Enkripsi"_s, dbPassEdit_);
+    auto* lblPass = new QLabel(u"PASSPHRASE ENKRIPSI *"_s, formContainer);
+    lblPass->setObjectName(u"FormFieldLabel"_s);
+    form->addWidget(lblPass);
 
-    corpCodeEdit_ = new QLineEdit(u"HGS"_s, card);
-    corpNameEdit_ = new QLineEdit(u"PT HGS Indonesia"_s, card);
-    branchCodeEdit_ = new QLineEdit(u"HO"_s, card);
-    branchNameEdit_ = new QLineEdit(u"Kantor Pusat"_s, card);
-    form->addRow(u"Kode Perusahaan"_s, corpCodeEdit_);
-    form->addRow(u"Nama Perusahaan"_s, corpNameEdit_);
-    form->addRow(u"Kode Cabang"_s, branchCodeEdit_);
-    form->addRow(u"Nama Cabang"_s, branchNameEdit_);
+    dbPassEdit_ = new QLineEdit(formContainer);
+    dbPassEdit_->setFixedHeight(38);
+    dbPassEdit_->setPlaceholderText(u"Minimal 4 karakter (wajib)"_s);
+    attachPasswordToggle(dbPassEdit_);
+    form->addWidget(dbPassEdit_);
+    form->addSpacing(8);
 
-    adminUserEdit_ = new QLineEdit(u"admin"_s, card);
-    adminNameEdit_ = new QLineEdit(u"Administrator HRD"_s, card);
-    adminEmailEdit_ = new QLineEdit(u"hrd@perusahaan.co.id"_s, card);
-    adminPassEdit_ = new QLineEdit(card);
-    adminPassEdit_->setEchoMode(QLineEdit::Password);
-    adminPassEdit_->setPlaceholderText(u"Password login admin"_s);
-    form->addRow(u"Username Admin"_s, adminUserEdit_);
-    form->addRow(u"Nama Lengkap Admin"_s, adminNameEdit_);
-    form->addRow(u"Email Admin"_s, adminEmailEdit_);
-    form->addRow(u"Password Admin"_s, adminPassEdit_);
+    auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, formContainer);
+    lblConfirm->setObjectName(u"FormFieldLabel"_s);
+    form->addWidget(lblConfirm);
 
-    formWrap->addLayout(form);
+    dbPassConfirmEdit_ = new QLineEdit(formContainer);
+    dbPassConfirmEdit_->setFixedHeight(38);
+    dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
+    attachPasswordToggle(dbPassConfirmEdit_);
+    form->addWidget(dbPassConfirmEdit_);
+    form->addSpacing(10);
 
-    errorLbl_ = new QLabel(card);
+    progressBar_ = new QProgressBar(formContainer);
+    progressBar_->setFixedHeight(6);
+    progressBar_->setTextVisible(false);
+    progressBar_->setVisible(false);
+    form->addWidget(progressBar_);
+
+    errorLbl_ = new QLabel(formContainer);
     errorLbl_->setWordWrap(true);
-    errorLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
-    errorLbl_->hide();
-    formWrap->addWidget(errorLbl_);
+    errorLbl_->setAlignment(Qt::AlignCenter);
+    errorLbl_->setStyleSheet(u"color: #EF4444; font-size: 12px; font-weight: 600;"_s);
+    errorLbl_->setVisible(false);
+    form->addWidget(errorLbl_);
+    form->addSpacing(8);
 
-    auto* btnRow = new QHBoxLayout();
-    auto* backBtn = new QPushButton(u"Kembali ke Login"_s, card);
-    auto* saveBtn = new QPushButton(u"Simpan & Inisialisasi Database"_s, card);
-    saveBtn->setObjectName(u"PrimaryBtn"_s);
-    saveBtn->setMinimumHeight(40);
-    connect(backBtn, &QPushButton::clicked, this, &InitialSetupPage::backToLogin);
-    connect(saveBtn, &QPushButton::clicked, this, &InitialSetupPage::onCreateSetup);
-    btnRow->addWidget(backBtn);
-    btnRow->addStretch(1);
-    btnRow->addWidget(saveBtn);
-    formWrap->addLayout(btnRow);
+    submitBtn_ = new QPushButton(u"Setup & Migrasi Database"_s, formContainer);
+    submitBtn_->setObjectName(u"PrimaryBtn"_s);
+    submitBtn_->setFixedHeight(40);
+    submitBtn_->setCursor(Qt::PointingHandCursor);
+    connect(submitBtn_, &QPushButton::clicked, this, &InitialSetupPage::onCreateSetup);
+    connect(dbPassConfirmEdit_, &QLineEdit::returnPressed, this, &InitialSetupPage::onCreateSetup);
+    form->addWidget(submitBtn_);
 
-    cLayout->addStretch(1);
-    cLayout->addWidget(card);
-    cLayout->addStretch(1);
+    centerRow->addWidget(formContainer);
+    centerRow->addStretch(1);
+    root->addLayout(centerRow);
+    root->addStretch(1);
 
     refreshFromConfig();
 }
 
 void InitialSetupPage::refreshFromConfig() {
     const auto cfg = database::LocalDbConfig::load();
-    dbPathEdit_->setText(cfg.sqlitePath);
-    dbPassEdit_->setText(cfg.passphrase);
+    dbPathEdit_->setText(cfg.sqlitePath.trimmed().isEmpty() ? database::LocalDbConfig::defaultDbPath()
+                                                            : cfg.sqlitePath);
+    dbPassEdit_->clear();
+    dbPassConfirmEdit_->clear();
+    errorLbl_->clear();
+    errorLbl_->setVisible(false);
+    progressBar_->setVisible(false);
+    if (submitBtn_) submitBtn_->setEnabled(true);
 }
 
 void InitialSetupPage::onCreateSetup() {
-    errorLbl_->hide();
-    if (dbPathEdit_->text().trimmed().isEmpty() || dbPassEdit_->text().isEmpty() ||
-        corpCodeEdit_->text().trimmed().isEmpty() || corpNameEdit_->text().trimmed().isEmpty() ||
-        adminUserEdit_->text().trimmed().isEmpty() || adminPassEdit_->text().isEmpty()) {
-        errorLbl_->setText(u"Semua field wajib (Path DB, Passphrase, Perusahaan, Cabang, Admin) harus diisi."_s);
-        errorLbl_->show();
+    errorLbl_->setVisible(false);
+    const QString dbPath = dbPathEdit_->text().trimmed();
+    const QString pass = dbPassEdit_->text();
+    const QString confirm = dbPassConfirmEdit_->text();
+
+    if (dbPath.isEmpty()) {
+        errorLbl_->setText(u"Lokasi database tidak boleh kosong."_s);
+        errorLbl_->setVisible(true);
+        return;
+    }
+    if (pass.size() < 4) {
+        errorLbl_->setText(u"Passphrase wajib diisi minimal 4 karakter."_s);
+        errorLbl_->setVisible(true);
+        return;
+    }
+    if (pass != confirm) {
+        errorLbl_->setText(u"Konfirmasi passphrase tidak sama."_s);
+        errorLbl_->setVisible(true);
         return;
     }
 
-    database::LocalDbConfig cfg;
-    cfg.sqlitePath = dbPathEdit_->text().trimmed();
-    cfg.passphrase = dbPassEdit_->text();
+    submitBtn_->setEnabled(false);
+    progressBar_->setRange(0, 0);
+    progressBar_->setVisible(true);
 
-    auto& db = database::DatabaseManager::instance();
-    const auto openRes = db.open(cfg.sqlitePath, cfg.passphrase);
-    if (!openRes.ok) {
-        errorLbl_->setText(openRes.error);
-        errorLbl_->show();
-        return;
-    }
-    database::LocalDbConfig::save(cfg);
+    core::AsyncTaskRunner::run(
+        this,
+        [dbPath, pass]() -> database::DbResult {
+            auto& db = database::DatabaseManager::instance();
+            const auto openRes = db.open(dbPath, pass);
+            if (!openRes.ok) return openRes;
 
-    const auto migRes = database::MigrationRunner::runMigrations();
-    if (!migRes.ok) {
-        errorLbl_->setText(migRes.error);
-        errorLbl_->show();
-        return;
-    }
+            const auto migRes = database::MigrationRunner::runMigrations();
+            if (!migRes.ok) return migRes;
 
-    modules::organization::OrganizationRepository orgRepo;
-    modules::organization::CorporationRecord corp;
-    corp.code = corpCodeEdit_->text().trimmed();
-    corp.name = corpNameEdit_->text().trimmed();
-    auto rCorp = orgRepo.upsertCorporation(corp);
-    if (!rCorp.ok) {
-        errorLbl_->setText(rCorp.error);
-        errorLbl_->show();
-        return;
-    }
-
-    modules::organization::BranchRecord branch;
-    branch.corporationId = corp.id;
-    branch.code = branchCodeEdit_->text().trimmed();
-    branch.name = branchNameEdit_->text().trimmed();
-    branch.isHeadOffice = true;
-    auto rBranch = orgRepo.upsertBranch(branch);
-    if (!rBranch.ok) {
-        errorLbl_->setText(rBranch.error);
-        errorLbl_->show();
-        return;
-    }
-
-    const auto seedRes = database::MigrationRunner::seedDefaults(corp.id, branch.id);
-    if (!seedRes.ok) {
-        errorLbl_->setText(seedRes.error);
-        errorLbl_->show();
-        return;
-    }
-
-    QString adminRoleId;
-    db.query(u"SELECT id FROM accounts_permissions_role WHERE corporation_id=? AND branch_id=? AND code='SUPER_ADMIN';"_s,
-             {corp.id, branch.id}, [&](sqlite3_stmt* s) { adminRoleId = database::DatabaseManager::colText(s, 0); });
-
-    modules::auth::AuthRepository authRepo;
-    modules::auth::AccountRecord admin;
-    admin.corporationId = corp.id;
-    admin.branchId = branch.id;
-    admin.employeeCode = u"ADMIN-001"_s;
-    admin.username = adminUserEdit_->text().trimmed();
-    admin.fullName = adminNameEdit_->text().trimmed();
-    admin.email = adminEmailEdit_->text().trimmed();
-    admin.birthDate = u"1990-01-01"_s;
-    const QString hash = core::PasswordHasher::hashPassword(adminPassEdit_->text());
-    auto rAdmin = authRepo.createAccount(admin, hash, adminRoleId.isEmpty() ? QStringList{} : QStringList{adminRoleId});
-    if (!rAdmin.ok) {
-        errorLbl_->setText(rAdmin.error);
-        errorLbl_->show();
-        return;
-    }
-
-    database::MigrationRunner::markInitialSetupDone();
-    emit setupCompleted();
+            database::LocalDbConfig cfg;
+            cfg.sqlitePath = dbPath;
+            cfg.passphrase = pass;
+            cfg.autoMigrate = true;
+            database::LocalDbConfig::save(cfg);
+            return {true, {}};
+        },
+        [this](const database::DbResult& res) {
+            progressBar_->setVisible(false);
+            submitBtn_->setEnabled(true);
+            if (!res.ok) {
+                errorLbl_->setText(res.error);
+                errorLbl_->setVisible(true);
+                return;
+            }
+            emit setupCompleted();
+        });
 }
 
 } // namespace salaryreport::views

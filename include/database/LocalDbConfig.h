@@ -11,6 +11,7 @@ struct LocalDbConfig {
 
     static LocalDbConfig load();
     static void save(const LocalDbConfig& cfg);
+    static void clear();
     static QString defaultDbPath();
     bool isConfigured() const { return !sqlitePath.trimmed().isEmpty() && !passphrase.isEmpty(); }
 };

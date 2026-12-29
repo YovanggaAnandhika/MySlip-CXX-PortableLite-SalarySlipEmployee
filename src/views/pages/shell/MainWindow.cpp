@@ -46,14 +46,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         stack_->setCurrentWidget(initialSetupPage_);
     });
 
-    connect(initialSetupPage_, &InitialSetupPage::backToLogin, this, [this]() {
+    connect(initialSetupPage_, &InitialSetupPage::setupCompleted, this, [this]() {
         loginPage_->refreshDbStatus();
+        loginPage_->resetForm();
         stack_->setCurrentWidget(loginPage_);
     });
 
-    connect(initialSetupPage_, &InitialSetupPage::setupCompleted, this, [this]() {
-        loginPage_->refreshDbStatus();
-        stack_->setCurrentWidget(loginPage_);
+    connect(loginPage_, &LoginPage::migrateFreshRequested, this, [this]() {
+        initialSetupPage_->refreshFromConfig();
+        stack_->setCurrentWidget(initialSetupPage_);
     });
 
     connect(loginPage_, &LoginPage::loginSucceeded, this, [this](const modules::auth::SessionRecord& session) {
@@ -70,8 +71,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         stack_->setCurrentWidget(loginPage_);
     });
 
-    // Try restore session if DB opened cleanly
-    if (database::DatabaseManager::instance().isOpen() && database::MigrationRunner::isInitialSetupDone()) {
+    // Startup routing: if DB not configured or failed to open, show InitialSetupPage first
+    if (!database::DatabaseManager::instance().isOpen()) {
+        initialSetupPage_->refreshFromConfig();
+        stack_->setCurrentWidget(initialSetupPage_);
+    } else if (database::MigrationRunner::isInitialSetupDone()) {
         modules::auth::SessionRecord sess;
         if (modules::auth::AuthService().restoreSavedSession(sess)) {
             workspacePage_->refreshContext(sess);
@@ -83,7 +87,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
 void MainWindow::tryAutoOpenDatabase() {
     const auto cfg = database::LocalDbConfig::load();
-    if (cfg.isConfigured()) {
+    if (cfg.isConfigured() && QFile::exists(cfg.sqlitePath)) {
         const auto res = database::DatabaseManager::instance().open(cfg.sqlitePath, cfg.passphrase);
         if (res.ok && cfg.autoMigrate) {
             database::MigrationRunner::runMigrations();

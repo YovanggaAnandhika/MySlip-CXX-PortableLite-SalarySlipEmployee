@@ -5,18 +5,17 @@
 #include "database/seeders/SeederRunner.h"
 #include "views/dialogs/auth/SeederModeDialog.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
-#include "views/theme/HiDpiIconFactory.h"
 
-#include <QFileDialog>
+#include <QFile>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
+#include <sqlite3.h>
 
 using namespace Qt::StringLiterals;
 
@@ -55,9 +54,9 @@ void LocalConfigDrawer::setupUi() {
 
     auto* headText = new QVBoxLayout();
     headText->setSpacing(2);
-    titleLbl_ = new QLabel(u"Konfigurasi SQLite"_s, header);
+    titleLbl_ = new QLabel(u"Konfigurasi Database"_s, header);
     titleLbl_->setStyleSheet(u"font-size: 16px; font-weight: 700;"_s);
-    subLbl_ = new QLabel(u"Lokasi database SQLCipher & passphrase"_s, header);
+    subLbl_ = new QLabel(u"Informasi lokasi SQLCipher, migrasi fresh & seeder"_s, header);
     subLbl_->setObjectName(u"MutedLbl"_s);
     headText->addWidget(titleLbl_);
     headText->addWidget(subLbl_);
@@ -71,7 +70,7 @@ void LocalConfigDrawer::setupUi() {
     headRow->addWidget(closeBtn_, 0, Qt::AlignTop);
     root->addWidget(header);
 
-    // Scrollable body
+    // Scrollable body (Text-only DB location, no passphrase)
     auto* scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -79,40 +78,23 @@ void LocalConfigDrawer::setupUi() {
     auto* body = new QWidget(scroll);
     body->setObjectName(u"FormBody"_s);
     auto* form = new QVBoxLayout(body);
-    form->setContentsMargins(20, 10, 20, 20);
+    form->setContentsMargins(20, 12, 20, 20);
     form->setSpacing(10);
 
-    auto* lblPath = new QLabel(u"Path Database (.db)"_s, body);
+    auto* lblPath = new QLabel(u"LOKASI DATABASE (.DB)"_s, body);
     lblPath->setObjectName(u"FormFieldLabel"_s);
     form->addWidget(lblPath);
 
-    auto* pathRow = new QHBoxLayout();
-    pathRow->setSpacing(6);
-    sqlitePathEdit_ = new QLineEdit(body);
-    sqlitePathEdit_->setFixedHeight(34);
-    sqlitePathEdit_->setPlaceholderText(u"/path/to/salaryreport_encrypted.db"_s);
-    browseBtn_ = new QPushButton(u"Pilih"_s, body);
-    browseBtn_->setFixedHeight(34);
-    connect(browseBtn_, &QPushButton::clicked, this, &LocalConfigDrawer::onBrowseSqlite);
-    pathRow->addWidget(sqlitePathEdit_, 1);
-    pathRow->addWidget(browseBtn_);
-    form->addLayout(pathRow);
+    dbPathValueLbl_ = new QLabel(body);
+    dbPathValueLbl_->setWordWrap(true);
+    dbPathValueLbl_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    dbPathValueLbl_->setStyleSheet(u"font-size: 12.5px; font-weight: 600; padding: 6px 0px;"_s);
+    form->addWidget(dbPathValueLbl_);
 
-    auto* lblPass = new QLabel(u"Passphrase Enkripsi"_s, body);
-    lblPass->setObjectName(u"FormFieldLabel"_s);
-    form->addWidget(lblPass);
-
-    passphraseEdit_ = new QLineEdit(body);
-    passphraseEdit_->setFixedHeight(34);
-    passphraseEdit_->setPlaceholderText(u"Masukkan passphrase..."_s);
-    attachPasswordToggle(passphraseEdit_);
-    form->addWidget(passphraseEdit_);
-
-    testBtn_ = new QPushButton(u"Test Koneksi"_s, body);
-    testBtn_->setFixedHeight(34);
-    testBtn_->setCursor(Qt::PointingHandCursor);
-    connect(testBtn_, &QPushButton::clicked, this, [this]() { onTestAndSave(false); });
-    form->addWidget(testBtn_);
+    auto* noteLbl = new QLabel(u"Passphrase terkunci (one-way) sejak setup awal."_s, body);
+    noteLbl->setObjectName(u"MutedLbl"_s);
+    noteLbl->setWordWrap(true);
+    form->addWidget(noteLbl);
 
     statusLbl_ = new QLabel(body);
     statusLbl_->setWordWrap(true);
@@ -122,7 +104,7 @@ void LocalConfigDrawer::setupUi() {
     scroll->setWidget(body);
     root->addWidget(scroll, 1);
 
-    // Edge-to-edge bottom action bars (Akuntaris pattern)
+    // Edge-to-edge bottom action bars
     auto* dbActionRow = new QHBoxLayout();
     dbActionRow->setContentsMargins(0, 0, 0, 0);
     dbActionRow->setSpacing(0);
@@ -132,26 +114,24 @@ void LocalConfigDrawer::setupUi() {
     connect(migrateBtn_, &QPushButton::clicked, this, [this]() {
         MigrateModeDialog dlg(theme_, this);
         if (dlg.exec() != QDialog::Accepted) return;
-        onTestAndSave(false);
-        if (!database::DatabaseManager::instance().isOpen()) return;
-        if (dlg.selectedMode() == MigrateModeDialog::Mode::ResetAll) {
-            const auto rr = database::MigrationRunner::rollbackAll();
-            if (!rr.ok) {
-                statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
-                statusLbl_->setText(rr.error);
-                return;
-            }
+        if (dlg.selectedMode() != MigrateModeDialog::Mode::ResetAll) return;
+
+        const bool ok = FramelessModalDialog::confirm(
+            u"Peringatan Migrate Fresh"_s,
+            u"Seluruh file database akan dihapus bersih permanen dan aplikasi akan kembali ke Setup Awal. Lanjutkan?"_s,
+            theme_, this, true);
+        if (!ok) return;
+
+        const QString dbPath = database::LocalDbConfig::load().sqlitePath;
+        database::DatabaseManager::instance().close();
+        if (!dbPath.isEmpty()) {
+            QFile::remove(dbPath);
+            QFile::remove(dbPath + u"-wal"_s);
+            QFile::remove(dbPath + u"-shm"_s);
         }
-        const auto mr = database::MigrationRunner::runMigrations();
-        if (!mr.ok) {
-            statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
-            statusLbl_->setText(mr.error);
-            return;
-        }
-        statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
-        statusLbl_->setText(dlg.selectedMode() == MigrateModeDialog::Mode::ResetAll
-                                ? u"Reset & migrasi ulang selesai (20 tabel)."_s
-                                : u"Migrasi terbaru selesai."_s);
+        database::LocalDbConfig::clear();
+        closeDrawer();
+        emit migrateFreshCompleted();
     });
 
     seedBtn_ = new QPushButton(u"Seeder"_s, this);
@@ -159,8 +139,11 @@ void LocalConfigDrawer::setupUi() {
     connect(seedBtn_, &QPushButton::clicked, this, [this]() {
         SeederModeDialog dlg(theme_, this);
         if (dlg.exec() != QDialog::Accepted) return;
-        onTestAndSave(true);
-        if (!database::DatabaseManager::instance().isOpen()) return;
+        if (!database::DatabaseManager::instance().isOpen()) {
+            statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
+            statusLbl_->setText(u"Database belum terbuka."_s);
+            return;
+        }
         const bool isDemo = (dlg.selectedMode() == SeederModeDialog::Mode::Demo);
         const auto sr = isDemo ? database::seeders::SeederRunner::seedDemo()
                                : database::seeders::SeederRunner::seedBase();
@@ -169,29 +152,26 @@ void LocalConfigDrawer::setupUi() {
             statusLbl_->setText(sr.error);
             return;
         }
+        updateSeederVisibility();
         statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
         const QString msg = isDemo
                                 ? u"Full Demo Seeder selesai! 40 karyawan, 2 batch gaji (80 slip), & SMTP demo terisi.\nLogin: admin / admin123"_s
                                 : u"Base Seeder selesai!\nLogin: admin / admin123"_s;
         statusLbl_->setText(isDemo ? u"Seeder Full Demo selesai (40 karyawan)."_s : u"Seeder Base selesai."_s);
         FramelessModalDialog::notice(u"Seeder Berhasil"_s, msg, theme_, this);
+        emit databaseReady();
     });
 
     dbActionRow->addWidget(migrateBtn_, 1);
     dbActionRow->addWidget(seedBtn_, 1);
     root->addLayout(dbActionRow);
 
-    saveBtn_ = new QPushButton(u"SIMPAN && TUTUP"_s, this);
-    saveBtn_->setObjectName(u"PayButton"_s);
-    saveBtn_->setFixedHeight(44);
-    saveBtn_->setCursor(Qt::PointingHandCursor);
-    connect(saveBtn_, &QPushButton::clicked, this, [this]() {
-        onTestAndSave(true);
-        if (database::DatabaseManager::instance().isOpen()) {
-            closeDrawer();
-        }
-    });
-    root->addWidget(saveBtn_);
+    doneBtn_ = new QPushButton(u"TUTUP"_s, this);
+    doneBtn_->setObjectName(u"PayButton"_s);
+    doneBtn_->setFixedHeight(44);
+    doneBtn_->setCursor(Qt::PointingHandCursor);
+    connect(doneBtn_, &QPushButton::clicked, this, &LocalConfigDrawer::closeDrawer);
+    root->addWidget(doneBtn_);
 }
 
 void LocalConfigDrawer::setThemeMode(ThemeMode mode) {
@@ -222,70 +202,54 @@ void LocalConfigDrawer::applyTheme() {
         edgeBtn.arg(c.bgSecondary.name(), c.textPrimary.name(), c.border.name(), QString(), c.surfaceHover.name()));
 }
 
+void LocalConfigDrawer::refreshState() {
+    loadFromSettings();
+}
+
+bool LocalConfigDrawer::hasSeededAccounts() const {
+    if (!database::DatabaseManager::instance().isOpen()) return false;
+    int cnt = 0;
+    database::DatabaseManager::instance().query(u"SELECT count(*) FROM accounts;"_s, {},
+                                                [&](sqlite3_stmt* s) { cnt = database::DatabaseManager::colInt(s, 0); });
+    return cnt > 0;
+}
+
+void LocalConfigDrawer::updateSeederVisibility() {
+    if (seedBtn_) seedBtn_->setVisible(!hasSeededAccounts());
+}
+
 void LocalConfigDrawer::loadFromSettings() {
     const auto cfg = database::LocalDbConfig::load();
-    sqlitePathEdit_->setText(cfg.sqlitePath);
-    passphraseEdit_->setText(cfg.passphrase);
+    dbPathValueLbl_->setText(cfg.sqlitePath.isEmpty() ? u"Belum dikonfigurasi"_s : cfg.sqlitePath);
     statusLbl_->clear();
-}
-
-void LocalConfigDrawer::onBrowseSqlite() {
-    const QString path = QFileDialog::getSaveFileName(
-        this, u"Pilih File SQLite Terenkripsi"_s, sqlitePathEdit_->text(),
-        u"SQLite Database (*.db *.sqlite);;All Files (*)"_s, nullptr, QFileDialog::DontConfirmOverwrite);
-    if (!path.isEmpty()) {
-        sqlitePathEdit_->setText(path);
-    }
-}
-
-void LocalConfigDrawer::onTestAndSave(bool runMigrate) {
-    database::LocalDbConfig cfg;
-    cfg.sqlitePath = sqlitePathEdit_->text().trimmed();
-    cfg.passphrase = passphraseEdit_->text();
-
-    const auto openRes = database::DatabaseManager::instance().open(cfg.sqlitePath, cfg.passphrase);
-    if (!openRes.ok) {
-        statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
-        statusLbl_->setText(openRes.error);
-        return;
-    }
-
-    if (runMigrate) {
-        const auto migRes = database::MigrationRunner::runMigrations();
-        if (!migRes.ok) {
-            statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
-            statusLbl_->setText(migRes.error);
-            return;
-        }
-    }
-
-    database::LocalDbConfig::save(cfg);
-    statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
-    statusLbl_->setText(runMigrate ? u"Terkoneksi & migrasi selesai."_s : u"Koneksi berhasil."_s);
-    emit saved(cfg);
-    emit databaseReady();
+    updateSeederVisibility();
 }
 
 void LocalConfigDrawer::openDrawer() {
     if (!parentWidget() || isOpen_) return;
+    isOpen_ = true;
     loadFromSettings();
-    applyTheme();
+
     const QRect pr = parentWidget()->rect();
     if (overlay_) {
         overlay_->setGeometry(pr);
         overlay_->show();
         overlay_->raise();
     }
+
     setGeometry(pr.width(), 0, width(), pr.height());
     show();
     raise();
 
-    slideAnim_ = new QPropertyAnimation(this, "geometry", this);
-    slideAnim_->setDuration(220);
+    if (!slideAnim_) {
+        slideAnim_ = new QPropertyAnimation(this, "geometry", this);
+        slideAnim_->setDuration(200);
+        slideAnim_->setEasingCurve(QEasingCurve::OutCubic);
+    }
+    slideAnim_->stop();
     slideAnim_->setStartValue(QRect(pr.width(), 0, width(), pr.height()));
     slideAnim_->setEndValue(QRect(pr.width() - width(), 0, width(), pr.height()));
-    slideAnim_->start(QAbstractAnimation::DeleteWhenStopped);
-    isOpen_ = true;
+    slideAnim_->start();
     setFocus();
 }
 
@@ -295,15 +259,22 @@ void LocalConfigDrawer::closeDrawer() {
     if (overlay_) overlay_->hide();
 
     const QRect pr = parentWidget()->rect();
-    slideAnim_ = new QPropertyAnimation(this, "geometry", this);
-    slideAnim_->setDuration(180);
-    slideAnim_->setStartValue(geometry());
-    slideAnim_->setEndValue(QRect(pr.width(), 0, width(), pr.height()));
-    connect(slideAnim_, &QPropertyAnimation::finished, this, [this]() {
+    if (!slideAnim_) {
         hide();
         emit closed();
+        return;
+    }
+    slideAnim_->stop();
+    slideAnim_->setStartValue(geometry());
+    slideAnim_->setEndValue(QRect(pr.width(), 0, width(), pr.height()));
+    disconnect(slideAnim_, &QPropertyAnimation::finished, this, nullptr);
+    connect(slideAnim_, &QPropertyAnimation::finished, this, [this]() {
+        if (!isOpen_) {
+            hide();
+            emit closed();
+        }
     });
-    slideAnim_->start(QAbstractAnimation::DeleteWhenStopped);
+    slideAnim_->start();
 }
 
 bool LocalConfigDrawer::eventFilter(QObject* watched, QEvent* event) {

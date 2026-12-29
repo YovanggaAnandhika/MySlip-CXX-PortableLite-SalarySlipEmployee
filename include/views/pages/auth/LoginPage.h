@@ -25,6 +25,7 @@ public:
 signals:
     void loginSucceeded(const modules::auth::SessionRecord& session);
     void initialSetupRequested();
+    void migrateFreshRequested();
     void themeToggleRequested();
 
 private slots:
