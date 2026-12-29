@@ -1,0 +1,47 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="chevron-down.svg">icons/chevron-down.svg</file>
+    </qresource>
+    <qresource prefix="/migrations">
+        <file alias="0001_corporations.up.sql">migrations/0001_corporations.up.sql</file>
+        <file alias="0001_corporations.down.sql">migrations/0001_corporations.down.sql</file>
+        <file alias="0002_branches.up.sql">migrations/0002_branches.up.sql</file>
+        <file alias="0002_branches.down.sql">migrations/0002_branches.down.sql</file>
+        <file alias="0003_accounts_departments.up.sql">migrations/0003_accounts_departments.up.sql</file>
+        <file alias="0003_accounts_departments.down.sql">migrations/0003_accounts_departments.down.sql</file>
+        <file alias="0004_accounts_divisions.up.sql">migrations/0004_accounts_divisions.up.sql</file>
+        <file alias="0004_accounts_divisions.down.sql">migrations/0004_accounts_divisions.down.sql</file>
+        <file alias="0005_accounts_job_titles.up.sql">migrations/0005_accounts_job_titles.up.sql</file>
+        <file alias="0005_accounts_job_titles.down.sql">migrations/0005_accounts_job_titles.down.sql</file>
+        <file alias="0006_accounts.up.sql">migrations/0006_accounts.up.sql</file>
+        <file alias="0006_accounts.down.sql">migrations/0006_accounts.down.sql</file>
+        <file alias="0007_accounts_permissions_role.up.sql">migrations/0007_accounts_permissions_role.up.sql</file>
+        <file alias="0007_accounts_permissions_role.down.sql">migrations/0007_accounts_permissions_role.down.sql</file>
+        <file alias="0008_accounts_role.up.sql">migrations/0008_accounts_role.up.sql</file>
+        <file alias="0008_accounts_role.down.sql">migrations/0008_accounts_role.down.sql</file>
+        <file alias="0009_accounts_permissions_lists.up.sql">migrations/0009_accounts_permissions_lists.up.sql</file>
+        <file alias="0009_accounts_permissions_lists.down.sql">migrations/0009_accounts_permissions_lists.down.sql</file>
+        <file alias="0010_accounts_role_permissions.up.sql">migrations/0010_accounts_role_permissions.up.sql</file>
+        <file alias="0010_accounts_role_permissions.down.sql">migrations/0010_accounts_role_permissions.down.sql</file>
+        <file alias="0011_accounts_sessions.up.sql">migrations/0011_accounts_sessions.up.sql</file>
+        <file alias="0011_accounts_sessions.down.sql">migrations/0011_accounts_sessions.down.sql</file>
+        <file alias="0012_salary_components.up.sql">migrations/0012_salary_components.up.sql</file>
+        <file alias="0012_salary_components.down.sql">migrations/0012_salary_components.down.sql</file>
+        <file alias="0013_tax_configs.up.sql">migrations/0013_tax_configs.up.sql</file>
+        <file alias="0013_tax_configs.down.sql">migrations/0013_tax_configs.down.sql</file>
+        <file alias="0014_csv_column_mappings.up.sql">migrations/0014_csv_column_mappings.up.sql</file>
+        <file alias="0014_csv_column_mappings.down.sql">migrations/0014_csv_column_mappings.down.sql</file>
+        <file alias="0015_invoices_salaries.up.sql">migrations/0015_invoices_salaries.up.sql</file>
+        <file alias="0015_invoices_salaries.down.sql">migrations/0015_invoices_salaries.down.sql</file>
+        <file alias="0016_invoices_salaries_items.up.sql">migrations/0016_invoices_salaries_items.up.sql</file>
+        <file alias="0016_invoices_salaries_items.down.sql">migrations/0016_invoices_salaries_items.down.sql</file>
+        <file alias="0017_invoices_salaries_item_components.up.sql">migrations/0017_invoices_salaries_item_components.up.sql</file>
+        <file alias="0017_invoices_salaries_item_components.down.sql">migrations/0017_invoices_salaries_item_components.down.sql</file>
+        <file alias="0018_invoices_salaries_item_taxes.up.sql">migrations/0018_invoices_salaries_item_taxes.up.sql</file>
+        <file alias="0018_invoices_salaries_item_taxes.down.sql">migrations/0018_invoices_salaries_item_taxes.down.sql</file>
+        <file alias="0019_smtp_configs.up.sql">migrations/0019_smtp_configs.up.sql</file>
+        <file alias="0019_smtp_configs.down.sql">migrations/0019_smtp_configs.down.sql</file>
+        <file alias="0020_app_settings.up.sql">migrations/0020_app_settings.up.sql</file>
+        <file alias="0020_app_settings.down.sql">migrations/0020_app_settings.down.sql</file>
+    </qresource>
+</RCC>

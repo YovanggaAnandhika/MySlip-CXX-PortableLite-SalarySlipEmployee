@@ -1,0 +1,10 @@
+{
+  "appTarget": "salaryreport",
+  "appName": "SALARYREPORT",
+  "appSubtitle": "Encrypted Employee Payroll & Slip Distribution",
+  "brandUpper": "SALARYREPORT",
+  "orgName": "DKA",
+  "bundleId": "id.co.dka.salaryreport",
+  "contactEmail": "hrd@dka.co.id",
+  "version": "1.0.0"
+}

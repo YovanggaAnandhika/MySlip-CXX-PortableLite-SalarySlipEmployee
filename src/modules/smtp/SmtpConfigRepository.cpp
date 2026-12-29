@@ -1,0 +1,69 @@
+#include "modules/smtp/SmtpConfigRepository.h"
+
+#include "core/crypto/PasswordHasher.h"
+
+#include <sqlite3.h>
+
+using namespace Qt::StringLiterals;
+using salaryreport::database::DatabaseManager;
+
+namespace salaryreport::modules::smtp {
+
+QVector<SmtpConfigRecord> SmtpConfigRepository::listConfigs(const QString& corpId, const QString& branchId) const {
+    QVector<SmtpConfigRecord> rows;
+    const QString keyMat = DatabaseManager::instance().passphrase();
+    DatabaseManager::instance().query(
+        u"SELECT id, corporation_id, branch_id, name, host, port, encryption, COALESCE(username,''), "
+        "COALESCE(password_encrypted,''), COALESCE(from_name,''), from_email, COALESCE(reply_to,''), is_default, is_active "
+        "FROM smtp_configs WHERE corporation_id=? AND branch_id=? ORDER BY is_default DESC, name ASC;"_s,
+        {corpId, branchId}, [&](sqlite3_stmt* s) {
+            SmtpConfigRecord r;
+            r.id = DatabaseManager::colText(s, 0);
+            r.corporationId = DatabaseManager::colText(s, 1);
+            r.branchId = DatabaseManager::colText(s, 2);
+            r.name = DatabaseManager::colText(s, 3);
+            r.host = DatabaseManager::colText(s, 4);
+            r.port = DatabaseManager::colInt(s, 5);
+            r.encryption = DatabaseManager::colText(s, 6);
+            r.username = DatabaseManager::colText(s, 7);
+            r.passwordPlain = core::PasswordHasher::decryptSecret(DatabaseManager::colText(s, 8), keyMat);
+            r.fromName = DatabaseManager::colText(s, 9);
+            r.fromEmail = DatabaseManager::colText(s, 10);
+            r.replyTo = DatabaseManager::colText(s, 11);
+            r.isDefault = DatabaseManager::colInt(s, 12) == 1;
+            r.isActive = DatabaseManager::colInt(s, 13) == 1;
+            rows.append(r);
+        });
+    return rows;
+}
+
+database::DbResult SmtpConfigRepository::upsertConfig(SmtpConfigRecord& cfg) {
+    auto& db = DatabaseManager::instance();
+    if (cfg.id.isEmpty()) cfg.id = core::PasswordHasher::generateUuid();
+    const QString encPass = core::PasswordHasher::encryptSecret(cfg.passwordPlain, db.passphrase());
+    return db.transaction([&]() -> database::DbResult {
+        if (cfg.isDefault) {
+            auto r0 = db.execPrepared(
+                u"UPDATE smtp_configs SET is_default=0 WHERE corporation_id=? AND branch_id=?;"_s,
+                {cfg.corporationId, cfg.branchId});
+            if (!r0.ok) return r0;
+        }
+        return db.execPrepared(
+            u"INSERT INTO smtp_configs(id, corporation_id, branch_id, name, host, port, encryption, username, "
+            "password_encrypted, from_name, from_email, reply_to, is_default, is_active) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET name=excluded.name, host=excluded.host, port=excluded.port, "
+            "encryption=excluded.encryption, username=excluded.username, password_encrypted=excluded.password_encrypted, "
+            "from_name=excluded.from_name, from_email=excluded.from_email, reply_to=excluded.reply_to, "
+            "is_default=excluded.is_default, is_active=excluded.is_active, updated_at=datetime('now');"_s,
+            {cfg.id, cfg.corporationId, cfg.branchId, cfg.name.trimmed(), cfg.host.trimmed(), cfg.port,
+             cfg.encryption.trimmed().toUpper(), cfg.username.trimmed(), encPass, cfg.fromName.trimmed(),
+             cfg.fromEmail.trimmed(), cfg.replyTo.trimmed(), cfg.isDefault ? 1 : 0, cfg.isActive ? 1 : 0});
+    });
+}
+
+database::DbResult SmtpConfigRepository::deleteConfig(const QString& id) {
+    return DatabaseManager::instance().execPrepared(u"DELETE FROM smtp_configs WHERE id=?;"_s, {id});
+}
+
+} // namespace salaryreport::modules::smtp

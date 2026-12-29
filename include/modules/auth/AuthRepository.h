@@ -1,0 +1,29 @@
+#pragma once
+
+#include "database/DatabaseManager.h"
+#include "modules/auth/AuthModels.h"
+
+namespace salaryreport::modules::auth {
+
+class AuthRepository {
+public:
+    bool findByUsernameOrEmail(const QString& identifier, AccountRecord& outAccount, QString& outPasswordHash) const;
+    QVector<AccountRecord> listAccounts(const QString& corpId, const QString& branchId) const;
+    database::DbResult createAccount(const AccountRecord& acc, const QString& passwordHash, const QStringList& roleIds);
+    database::DbResult updateAccount(const AccountRecord& acc, const QString& newPasswordHashIfAny, const QStringList& roleIds);
+    database::DbResult deleteAccount(const QString& id);
+
+    QVector<RoleRecord> listRoles(const QString& corpId, const QString& branchId) const;
+    database::DbResult upsertRole(const RoleRecord& role, const QStringList& permissionIds);
+    QVector<PermissionListItem> listPermissions(const QString& corpId, const QString& branchId) const;
+    QSet<QString> getRolePermissionIds(const QString& roleId) const;
+    QSet<QString> getAccountPermissionCodes(const QString& accountId) const;
+    QStringList getAccountRoleIds(const QString& accountId) const;
+
+    database::DbResult createSession(const SessionRecord& session, const QString& tokenHash);
+    bool verifySessionToken(const QString& tokenHash, SessionRecord& outSession);
+    database::DbResult revokeSession(const QString& tokenHash);
+    QVector<SessionRecord> listActiveSessions(const QString& corpId, const QString& branchId) const;
+};
+
+} // namespace salaryreport::modules::auth

@@ -1,0 +1,66 @@
+# Build & Packaging Outputs
+.build/
+build/
+build-*/
+cmake-build-*/
+dist/
+release-assets/
+*.app/
+*.dmg
+*.pkg
+*.exe
+*.msi
+*.deb
+*.o
+*.obj
+*.a
+*.lib
+*.dylib
+*.so
+*.dll
+
+# CMake, Ninja & Qt Creator
+CMakeLists.txt.user*
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile.cmake
+compile_commands.json
+*_autogen/
+.ninja_deps
+.ninja_log
+CTestTestfile.cmake
+Testing/
+.qt/
+
+# Encrypted SQLite / SQLCipher Databases & Secrets
+/database/*
+!/database/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.enc
+*.pem
+*.key
+.env
+.env.*
+
+# Generated Payroll Slip & Sample Exports
+SlipGaji_*.pdf
+Contoh_Slip_Gaji_Kosong.pdf
+*.log
+
+# OS, Editors & Tool Caches
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.clangd/
+.cache/
+*.swp
+*~
+/graphify-out/

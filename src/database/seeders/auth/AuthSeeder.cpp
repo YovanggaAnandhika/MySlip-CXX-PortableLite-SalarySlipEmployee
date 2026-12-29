@@ -1,0 +1,194 @@
+#include "database/seeders/auth/AuthSeeder.h"
+
+#include "core/crypto/PasswordHasher.h"
+
+#include <QDate>
+#include <QDateTime>
+#include <sqlite3.h>
+
+using namespace Qt::StringLiterals;
+
+namespace salaryreport::database::seeders::auth {
+
+DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
+    auto& db = DatabaseManager::instance();
+
+    struct PermSeed {
+        const char* group;
+        const char* code;
+        const char* name;
+        const char* desc;
+    };
+    const PermSeed perms[] = {
+        {"SALARY", "salary.view", "Lihat Data Gaji", "Melihat daftar batch dan rincian gaji karyawan"},
+        {"SALARY", "salary.import", "Import CSV Gaji", "Mengunggah dan memparsing CSV gaji bulanan"},
+        {"SALARY", "salary.pdf.download", "Unduh Slip PDF", "Mengunduh template PDF kosong dan slip gaji berpassword"},
+        {"SALARY", "salary.email.send", "Kirim Slip Email", "Mengirim slip gaji PDF ke email karyawan via SMTP"},
+        {"MASTER", "master.org.manage", "Kelola Organisasi & Pajak",
+         "Mengelola Corp, Branch, Dept, Divisi, Jabatan, Komponen, Pajak, & Kolom Excel"},
+        {"MASTER", "master.account.manage", "Kelola Akun & Role", "Mengelola akun karyawan, role, dan permission"},
+        {"SMTP", "config.smtp.manage", "Kelola Konfigurasi SMTP", "Mengelola profil SMTP pengirim email slip gaji"},
+    };
+
+    for (const auto& p : perms) {
+        auto r = db.execPrepared(
+            u"INSERT OR IGNORE INTO accounts_permissions_lists(id, corporation_id, branch_id, group_code, code, name, description) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?);"_s,
+            {core::PasswordHasher::generateUuid(), corpId, branchId, QString::fromLatin1(p.group),
+             QString::fromLatin1(p.code), QString::fromUtf8(p.name), QString::fromUtf8(p.desc)});
+        if (!r.ok) return r;
+    }
+
+    auto rRole = db.execPrepared(
+        u"INSERT OR IGNORE INTO accounts_permissions_role(id, corporation_id, branch_id, code, name, description, is_system) "
+        "VALUES(?, ?, ?, 'SUPER_ADMIN', 'Super Administrator', 'Akses penuh seluruh modul SALARYREPORT', 1);"_s,
+        {core::PasswordHasher::generateUuid(), corpId, branchId});
+    if (!rRole.ok) return rRole;
+
+    QString actualAdminRoleId;
+    db.query(
+        u"SELECT id FROM accounts_permissions_role WHERE corporation_id=? AND branch_id=? AND code='SUPER_ADMIN';"_s,
+        {corpId, branchId}, [&](sqlite3_stmt* s) { actualAdminRoleId = DatabaseManager::colText(s, 0); });
+
+    QStringList permIds;
+    db.query(u"SELECT id FROM accounts_permissions_lists WHERE corporation_id=? AND branch_id=?;"_s, {corpId, branchId},
+             [&](sqlite3_stmt* s) { permIds.append(DatabaseManager::colText(s, 0)); });
+
+    for (const QString& pid : permIds) {
+        auto rrp = db.execPrepared(
+            u"INSERT OR IGNORE INTO accounts_role_permissions(role_id, permission_id, corporation_id, branch_id) "
+            "VALUES(?, ?, ?, ?);"_s,
+            {actualAdminRoleId, pid, corpId, branchId});
+        if (!rrp.ok) return rrp;
+    }
+
+    return {true, {}};
+}
+
+DbResult AuthSeeder::seedBase(const QString& corpId, const QString& branchId, QString& outAdminAccountId) {
+    auto r = seed(corpId, branchId);
+    if (!r.ok) return r;
+
+    auto& db = DatabaseManager::instance();
+    db.query(u"SELECT id FROM accounts WHERE username='admin' LIMIT 1;"_s, {},
+             [&](sqlite3_stmt* s) { outAdminAccountId = DatabaseManager::colText(s, 0); });
+    if (outAdminAccountId.isEmpty()) {
+        outAdminAccountId = core::PasswordHasher::generateUuid();
+        const QString hash = core::PasswordHasher::hashPassword(u"admin123"_s);
+        auto ra = db.execPrepared(
+            u"INSERT INTO accounts(id, corporation_id, branch_id, employee_code, username, full_name, email, birth_date, password_hash) "
+            "VALUES(?, ?, ?, 'ADMIN-001', 'admin', 'Administrator HRD', 'hrd@hgs.co.id', '1990-01-01', ?);"_s,
+            {outAdminAccountId, corpId, branchId, hash});
+        if (!ra.ok) return ra;
+
+        QString roleId;
+        db.query(
+            u"SELECT id FROM accounts_permissions_role WHERE corporation_id=? AND branch_id=? AND code='SUPER_ADMIN';"_s,
+            {corpId, branchId}, [&](sqlite3_stmt* s) { roleId = DatabaseManager::colText(s, 0); });
+        if (!roleId.isEmpty()) {
+            auto rar = db.execPrepared(
+                u"INSERT OR IGNORE INTO accounts_role(account_id, role_id, corporation_id, branch_id) VALUES(?, ?, ?, ?);"_s,
+                {outAdminAccountId, roleId, corpId, branchId});
+            if (!rar.ok) return rar;
+        }
+    }
+    return {true, {}};
+}
+
+DbResult AuthSeeder::seedDemo(const organization::OrgSeedIds& org, QString& outAdminAccountId) {
+    auto baseRes = seedBase(org.corpId, org.branchId, outAdminAccountId);
+    if (!baseRes.ok) return baseRes;
+
+    auto& db = DatabaseManager::instance();
+
+    // Extra roles: HR_PAYROLL, FINANCE, EMPLOYEE
+    struct RoleSeed {
+        const char* code;
+        const char* name;
+        const char* desc;
+    };
+    const RoleSeed extraRoles[] = {
+        {"HR_PAYROLL", "HRD & Payroll", "Import CSV gaji, unduh PDF, dan kirim slip via SMTP"},
+        {"FINANCE", "Finance & Pajak", "Melihat data gaji dan mengelola konfigurasi pajak"},
+        {"EMPLOYEE", "Karyawan", "Akses data slip gaji pribadi"},
+    };
+    QString empRoleId;
+    for (const auto& er : extraRoles) {
+        auto r = db.execPrepared(
+            u"INSERT OR IGNORE INTO accounts_permissions_role(id, corporation_id, branch_id, code, name, description, is_system) "
+            "VALUES(?, ?, ?, ?, ?, ?, 0);"_s,
+            {core::PasswordHasher::generateUuid(), org.corpId, org.branchId, QString::fromLatin1(er.code),
+             QString::fromUtf8(er.name), QString::fromUtf8(er.desc)});
+        if (!r.ok) return r;
+    }
+    db.query(
+        u"SELECT id FROM accounts_permissions_role WHERE corporation_id=? AND branch_id=? AND code='EMPLOYEE';"_s,
+        {org.corpId, org.branchId}, [&](sqlite3_stmt* s) { empRoleId = DatabaseManager::colText(s, 0); });
+
+    // 40 realistic employees (HGS-001 .. HGS-040, including HGS-034 Yovangga Anandhika Hadi Putra)
+    static const char* kNames[40] = {
+        "Adi Pratama Wijaya",        "Budi Santoso",             "Citra Dewi Lestari",       "Dimas Saputra",
+        "Eka Putri Rahmawati",       "Fajar Nugroho",            "Gita Permata Sari",        "Hendra Kusuma",
+        "Indra Gunawan",             "Joko Widodo Putra",        "Kartika Sari Dewi",        "Lukman Hakim",
+        "Maya Anggraini",            "Nadia Kusumawati",         "Oki Setiawan",             "Putri Ayu Maharani",
+        "Qori Ramadhani",            "Rizky Fauzan",             "Siti Nurhaliza",           "Teguh Prasetyo",
+        "Umar Faruq",                "Vina Oktaviani",           "Wahyu Hidayat",            "Xavier Tanuwijaya",
+        "Yani Suryani",              "Zainal Abidin",            "Agus Salim",               "Bella Puspita",
+        "Candra Kirana",             "Dedi Kurniawan",           "Erna Wati",                "Farhan Maulana",
+        "Galih Permana",             "Yovangga Anandhika Hadi Putra", "Hana Amelia",          "Irfan Hakim",
+        "Jessica Melati",            "Kevin Wijaya",             "Laila Majnun",             "Muhammad Iqbal",
+    };
+
+    const QString empPassHash = core::PasswordHasher::hashPassword(u"karyawan123"_s);
+    for (int i = 0; i < 40; ++i) {
+        const QString empCode = u"HGS-%1"_s.arg(i + 1, 3, 10, QChar('0'));
+        QString existingId;
+        db.query(u"SELECT id FROM accounts WHERE corporation_id=? AND employee_code=?;"_s, {org.corpId, empCode},
+                 [&](sqlite3_stmt* s) { existingId = DatabaseManager::colText(s, 0); });
+        if (!existingId.isEmpty()) continue;
+
+        const QString fullName = QString::fromUtf8(kNames[i]);
+        const QString username = empCode.toLower().replace('-', '_');
+        const QString email = u"%1@hgs.co.id"_s.arg(username);
+        const QDate dob = QDate(1988 + (i % 12), 1 + (i % 12), 1 + ((i * 3) % 28));
+        const QString dobStr = (empCode == u"HGS-034"_s) ? u"1995-08-17"_s : dob.toString(Qt::ISODate);
+
+        const int divIdx = (empCode == u"HGS-034"_s) ? 0 : (i % qMax(1, org.divIds.size()));
+        const QString deptId = org.deptIds.value(i % qMax(1, org.deptIds.size()));
+        const QString divId = org.divIds.value(divIdx);
+        const QString jobId = org.jobIds.value(i % qMax(1, org.jobIds.size()));
+        const QString accId = core::PasswordHasher::generateUuid();
+
+        auto ra = db.execPrepared(
+            u"INSERT INTO accounts(id, corporation_id, branch_id, department_id, division_id, job_title_id, "
+            "employee_code, username, full_name, email, birth_date, password_hash) "
+            "VALUES(?, ?, ?, NULLIF(?,''), NULLIF(?,''), NULLIF(?,''), ?, ?, ?, ?, ?, ?);"_s,
+            {accId, org.corpId, org.branchId, deptId, divId, jobId, empCode, username, fullName, email, dobStr,
+             empPassHash});
+        if (!ra.ok) return ra;
+
+        if (!empRoleId.isEmpty()) {
+            auto rar = db.execPrepared(
+                u"INSERT OR IGNORE INTO accounts_role(account_id, role_id, corporation_id, branch_id) VALUES(?, ?, ?, ?);"_s,
+                {accId, empRoleId, org.corpId, org.branchId});
+            if (!rar.ok) return rar;
+        }
+    }
+
+    // Sample active session for admin if none exists
+    int sessCount = 0;
+    db.query(u"SELECT count(*) FROM accounts_sessions WHERE account_id=?;"_s, {outAdminAccountId},
+             [&](sqlite3_stmt* s) { sessCount = DatabaseManager::colInt(s, 0); });
+    if (sessCount == 0 && !outAdminAccountId.isEmpty()) {
+        db.execPrepared(
+            u"INSERT INTO accounts_sessions(id, corporation_id, branch_id, account_id, token_hash, terminal_id, device_label, expires_at, last_verified_at) "
+            "VALUES(?, ?, ?, ?, ?, 'WORKSTATION-HRD', 'macOS Desktop Seeder', ?, datetime('now'));"_s,
+            {core::PasswordHasher::generateUuid(), org.corpId, org.branchId, outAdminAccountId,
+             core::PasswordHasher::sha256Hex(u"demo_seed_session_token"_s),
+             QDateTime::currentDateTimeUtc().addDays(7).toString(Qt::ISODate)});
+    }
+
+    return {true, {}};
+}
+
+} // namespace salaryreport::database::seeders::auth

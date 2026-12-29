@@ -1,0 +1,32 @@
+#pragma once
+
+#include "modules/smtp/SmtpModels.h"
+#include "views/theme/SalaryTheme.h"
+
+#include <QWidget>
+
+class QTableWidget;
+
+namespace salaryreport::views {
+
+class SmtpConfigPanel : public QWidget {
+    Q_OBJECT
+public:
+    explicit SmtpConfigPanel(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent = nullptr);
+
+signals:
+    void openFormTabRequested(const QString& tabKey, const QString& title, QWidget* formWidget);
+    void closeFormTabRequested(const QString& tabKey);
+
+private:
+    void refresh();
+    void openSmtpFormTab(const modules::smtp::SmtpConfigRecord* existing = nullptr);
+
+    QString corpId_;
+    QString branchId_;
+    ThemeMode mode_{ThemeMode::Dark};
+    QVector<modules::smtp::SmtpConfigRecord> configs_;
+    QTableWidget* table_{nullptr};
+};
+
+} // namespace salaryreport::views

@@ -1,0 +1,259 @@
+#include "views/components/salary/detail/SalaryBatchDetailTab.h"
+
+#include "core/async/AsyncTaskRunner.h"
+#include "modules/salary/PdfSlipGenerator.h"
+#include "modules/salary/SalaryRepository.h"
+#include "modules/smtp/SmtpConfigRepository.h"
+#include "modules/smtp/SmtpService.h"
+#include "views/components/common/WorkspaceUiUtils.h"
+#include "views/dialogs/common/FramelessModalDialog.h"
+#include "views/dialogs/salary/SendEmailConfirmDialog.h"
+
+#include <QDir>
+#include <QFileDialog>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+using namespace Qt::StringLiterals;
+using namespace salaryreport::views::ui_utils;
+
+namespace salaryreport::views {
+
+SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString& corpName, const QString& branchName,
+                                           ThemeMode mode, QWidget* parent)
+    : QWidget(parent), batchId_(batchId), corpName_(corpName), branchName_(branchName), mode_(mode) {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    auto* headerBar = new QWidget(this);
+    headerBar->setObjectName(u"PanelHeaderBar"_s);
+    headerBar->setAttribute(Qt::WA_StyledBackground, true);
+    auto* bar = new QHBoxLayout(headerBar);
+    bar->setContentsMargins(20, 12, 20, 12);
+    bar->setSpacing(8);
+
+    auto* titleBox = new QWidget(headerBar);
+    auto* tCol = new QVBoxLayout(titleBox);
+    tCol->setContentsMargins(0, 0, 0, 0);
+    tCol->setSpacing(2);
+    headerLbl_ = new QLabel(u"Detail Gaji Karyawan"_s, titleBox);
+    headerLbl_->setStyleSheet(u"font-size: 16px; font-weight: 700;"_s);
+    auto* subLbl =
+        new QLabel(u"2× Klik baris untuk Detail & Preview Slip  ·  Unduh PDF (DDMMYYYY) atau kirim via SMTP"_s,
+                   titleBox);
+    subLbl->setObjectName(u"MutedLbl"_s);
+    tCol->addWidget(headerLbl_);
+    tCol->addWidget(subLbl);
+
+    auto* previewBlankBtn = createIconActionBtn(MenuIconKind::Preview, u"Preview Contoh PDF Kosong"_s, headerBar);
+    auto* blankBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Contoh PDF Kosong"_s, headerBar);
+    auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang"_s, headerBar);
+
+    connect(previewBlankBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::openBlankSlipPreviewRequested);
+    connect(blankBtn, &QPushButton::clicked, this, [this]() {
+        QString p = QFileDialog::getSaveFileName(this, u"Simpan Contoh PDF Kosong"_s,
+                                                 defaultSaveFilePath(u"Contoh_Slip_Gaji_Kosong.pdf"_s),
+                                                 u"PDF (*.pdf)"_s);
+        if (p.isEmpty()) return;
+        if (!p.endsWith(u".pdf"_s, Qt::CaseInsensitive)) p += u".pdf"_s;
+        QString err;
+        if (!modules::salary::PdfSlipGenerator::generateBlankTemplatePdf(p, corpName_, branchName_, &err)) {
+            FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, err, mode_, this);
+            return;
+        }
+        FramelessModalDialog::notice(u"Berhasil"_s, u"Contoh PDF kosong disimpan:\n%1"_s.arg(p), mode_, this);
+    });
+    connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchDetailTab::refresh);
+
+    bar->addWidget(titleBox, 1);
+    bar->addWidget(previewBlankBtn);
+    bar->addWidget(blankBtn);
+    bar->addWidget(refreshBtn);
+    root->addWidget(headerBar);
+
+    table_ = createCleanTable({u"ID"_s, u"Nama Karyawan"_s, u"Divisi"_s, u"Email"_s, u"Tgl Lahir"_s,
+                               u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s, u"Aksi"_s},
+                              1, this);
+    connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        if (row < 0 || row >= items_.size()) return;
+        const auto& it = items_[row];
+        emit openSlipDetailRequested(it.id, u"%1 - %2"_s.arg(it.employeeCode, it.employeeName));
+    });
+    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        const QModelIndex idx = table_->indexAt(pos);
+        if (!idx.isValid()) return;
+        table_->selectRow(idx.row());
+        const int row = idx.row();
+        if (row < 0 || row >= items_.size()) return;
+        const auto& it = items_[row];
+        const QString itemId = it.id;
+        const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
+        const QColor fg = QGuiApplication::palette().color(QPalette::Text);
+
+        QMenu menu(table_);
+        auto* detailAct =
+            menu.addAction(makeMenuIcon(MenuIconKind::Preview, fg), u"Lihat Detail & Preview Slip Gaji"_s);
+        menu.addSeparator();
+        auto* pdfAct = menu.addAction(makeMenuIcon(MenuIconKind::DownloadPdf, fg),
+                                      u"Unduh Slip PDF (Password DDMMYYYY)"_s);
+        auto* sendAct = menu.addAction(makeMenuIcon(MenuIconKind::SendEmail, fg),
+                                       u"Kirim Slip ke Email Karyawan (SMTP)"_s);
+        menu.addSeparator();
+        auto* refAct = menu.addAction(makeMenuIcon(MenuIconKind::Refresh, fg), u"Muat Ulang"_s);
+        connect(detailAct, &QAction::triggered, this,
+                [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
+        connect(pdfAct, &QAction::triggered, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
+        connect(sendAct, &QAction::triggered, this, [this, itemId]() { onSendEmailForItem(itemId); });
+        connect(refAct, &QAction::triggered, this, &SalaryBatchDetailTab::refresh);
+        menu.exec(table_->viewport()->mapToGlobal(pos));
+    });
+    root->addWidget(table_, 1);
+
+    refresh();
+}
+
+void SalaryBatchDetailTab::refresh() {
+    modules::salary::SalaryRepository repo;
+    if (!repo.getBatchById(batchId_, batch_)) return;
+
+    headerLbl_->setText(u"%1 — %2 (%3 karyawan)"_s.arg(batch_.batchNumber, batch_.periodLabel).arg(batch_.totalEmployees));
+    items_ = repo.listBatchItems(batchId_);
+
+    table_->setRowCount(0);
+    for (const auto& it : items_) {
+        const int r = table_->rowCount();
+        table_->insertRow(r);
+        table_->setItem(r, 0, new QTableWidgetItem(it.employeeCode));
+        table_->setItem(r, 1, new QTableWidgetItem(it.employeeName));
+        table_->setItem(r, 2, new QTableWidgetItem(it.divisionName));
+        table_->setItem(r, 3, new QTableWidgetItem(it.employeeEmail));
+        table_->setItem(r, 4, new QTableWidgetItem(it.birthDate));
+        table_->setItem(r, 5, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.grossTotal)));
+        table_->setItem(r, 6, new QTableWidgetItem(
+                                  modules::salary::PdfSlipGenerator::formatCurrencyId(it.deductionTotal + it.taxTotal)));
+        table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.takeHomePay)));
+        table_->setItem(r, 8, new QTableWidgetItem(it.emailStatus));
+
+        auto* actWidget = new QWidget(table_);
+        auto* actLayout = new QHBoxLayout(actWidget);
+        actLayout->setContentsMargins(6, 4, 6, 4);
+        actLayout->setSpacing(6);
+
+        auto* prevBtn = createIconActionBtn(MenuIconKind::Preview, u"Detail & Preview Slip Gaji"_s, actWidget);
+        auto* pdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Slip PDF (Password DDMMYYYY)"_s, actWidget);
+        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip Gaji via Email (SMTP)"_s, actWidget, true);
+
+        const QString itemId = it.id;
+        const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
+        connect(prevBtn, &QPushButton::clicked, this,
+                [this, itemId, slipLabel]() { emit openSlipDetailRequested(itemId, slipLabel); });
+        connect(pdfBtn, &QPushButton::clicked, this, [this, itemId]() { onDownloadPdfForItem(itemId); });
+        connect(sendBtn, &QPushButton::clicked, this, [this, itemId]() { onSendEmailForItem(itemId); });
+
+        actLayout->addWidget(prevBtn);
+        actLayout->addWidget(pdfBtn);
+        actLayout->addWidget(sendBtn);
+        table_->setCellWidget(r, 9, actWidget);
+    }
+    fitTableColumnsToContent(table_);
+}
+
+void SalaryBatchDetailTab::onDownloadPdfForItem(const QString& itemId) {
+    modules::salary::SalaryRepository repo;
+    modules::salary::InvoiceSalaryItemRecord fullItem;
+    if (!repo.getItemWithChildren(itemId, fullItem)) return;
+
+    const QString defaultName = u"SlipGaji_%1_%2.pdf"_s.arg(fullItem.employeeCode, batch_.periodLabel).replace(' ', '_');
+    QString outPath = QFileDialog::getSaveFileName(this, u"Simpan Slip Gaji PDF"_s, defaultSaveFilePath(defaultName),
+                                                   u"PDF (*.pdf)"_s);
+    if (outPath.isEmpty()) return;
+    if (!outPath.endsWith(u".pdf"_s, Qt::CaseInsensitive)) outPath += u".pdf"_s;
+
+    QString err;
+    if (!modules::salary::PdfSlipGenerator::generateEncryptedSlipPdf(batch_, fullItem, corpName_, branchName_, outPath,
+                                                                     &err)) {
+        FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, err, mode_, this);
+        return;
+    }
+    repo.markPdfDownloaded(itemId);
+    FramelessModalDialog::notice(
+        u"PDF Berhasil Dibuat"_s,
+        u"Slip gaji tersimpan di:\n%1\n\nPassword PDF menggunakan tanggal lahir (DDMMYYYY)."_s.arg(outPath), mode_,
+        this);
+}
+
+void SalaryBatchDetailTab::onSendEmailForItem(const QString& itemId) {
+    modules::salary::SalaryRepository repo;
+    modules::salary::InvoiceSalaryItemRecord fullItem;
+    if (!repo.getItemWithChildren(itemId, fullItem)) return;
+
+    const auto smtpProfiles = modules::smtp::SmtpConfigRepository().listConfigs(batch_.corporationId, batch_.branchId);
+    if (smtpProfiles.isEmpty()) {
+        FramelessModalDialog::notice(
+            u"SMTP Belum Dikonfigurasi"_s,
+            u"Silakan tambahkan profil SMTP di menu Konfigurasi SMTP terlebih dahulu."_s, mode_, this);
+        return;
+    }
+
+    SendEmailConfirmDialog dlg(batch_, fullItem, smtpProfiles, mode_, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    const QString targetEmail = dlg.targetEmail();
+    const auto smtpCfg = dlg.selectedSmtpConfig();
+    if (targetEmail.isEmpty()) {
+        FramelessModalDialog::notice(u"Email Kosong"_s, u"Alamat email tujuan tidak boleh kosong."_s, mode_, this);
+        return;
+    }
+    if (targetEmail != fullItem.employeeEmail) {
+        repo.updateItemEmailAddress(itemId, targetEmail);
+    }
+
+    const QString tempPdfPath = QDir::tempPath() + u"/slip_%1.pdf"_s.arg(fullItem.id);
+    QString pdfErr;
+    if (!modules::salary::PdfSlipGenerator::generateEncryptedSlipPdf(batch_, fullItem, corpName_, branchName_,
+                                                                     tempPdfPath, &pdfErr)) {
+        FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, pdfErr, mode_, this);
+        return;
+    }
+
+    const QString attachName = u"SlipGaji_%1_%2.pdf"_s.arg(fullItem.employeeCode, batch_.periodLabel).replace(' ', '_');
+    const QString subject = u"Slip Gaji Periode %1 - %2"_s.arg(batch_.periodLabel, fullItem.employeeName);
+    const QString body = u"Yth. %1,\n\nTerlampir adalah slip gaji Anda untuk periode %2.\n"
+                         "File PDF terproteksi password tanggal lahir Anda dengan format DDMMYYYY.\n\n"
+                         "Hormat kami,\nHRD %3"_s.arg(fullItem.employeeName, batch_.periodLabel, corpName_);
+
+    const QString toName = fullItem.employeeName;
+    const QString batchId = batchId_;
+
+    core::AsyncTaskRunner::run(
+        this,
+        [smtpCfg, targetEmail, toName, subject, body, tempPdfPath, attachName]() {
+            const auto res = modules::smtp::SmtpService::sendSlipEmail(smtpCfg, targetEmail, toName, subject, body,
+                                                                       tempPdfPath, attachName);
+            QFile::remove(tempPdfPath);
+            return res;
+        },
+        [this, itemId, batchId, targetEmail](const modules::smtp::EmailSendResult& res) {
+            modules::salary::SalaryRepository r;
+            if (res.ok) {
+                r.updateItemEmailStatus(itemId, u"SENT"_s, {});
+                r.refreshBatchStatus(batchId);
+                refresh();
+                FramelessModalDialog::notice(u"Email Terkirim"_s, u"Slip gaji berhasil dikirim ke %1."_s.arg(targetEmail),
+                                             mode_, this);
+            } else {
+                r.updateItemEmailStatus(itemId, u"FAILED"_s, res.error);
+                refresh();
+                FramelessModalDialog::notice(u"Gagal Mengirim Email"_s, res.error, mode_, this);
+            }
+        });
+}
+
+} // namespace salaryreport::views
