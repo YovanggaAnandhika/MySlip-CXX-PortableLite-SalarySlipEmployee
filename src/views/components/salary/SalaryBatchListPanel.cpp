@@ -11,8 +11,8 @@
 #include "modules/salary/SalaryXlsxCodec.h"
 #include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
+#include "views/components/salary/SalaryExcelImportTab.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
-#include "views/dialogs/salary/CsvImportPreviewDialog.h"
 
 #include <QFile>
 #include <QFileDialog>
@@ -176,46 +176,14 @@ void SalaryBatchListPanel::onImportCsv() {
     QString targetBranchId;
     if (!ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
 
-    const QString initDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    const QString path = QFileDialog::getOpenFileName(
-        this, u"Pilih File Excel Gaji Karyawan"_s, initDir, u"All Files (*);;Excel Files (*.xlsx *.xls)"_s);
-    if (path.isEmpty()) return;
-    if (!path.endsWith(u".xlsx"_s, Qt::CaseInsensitive) && !path.endsWith(u".xls"_s, Qt::CaseInsensitive)) {
-        FramelessModalDialog::notice(u"Format Tidak Didukung"_s, u"Pilih file Excel berformat .xlsx atau .xls."_s, mode_,
-                                     this);
-        return;
-    }
-
-    CsvImportPreviewDialog dlg(targetCorpId, targetBranchId, path, mode_, this);
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    auto items = dlg.parsedItems();
-    if (items.isEmpty()) {
-        FramelessModalDialog::notice(u"Import Gagal"_s, u"Tidak ada data karyawan untuk disimpan."_s, mode_, this);
-        return;
-    }
-
-    modules::salary::InvoiceSalaryRecord batch;
-    batch.corporationId = targetCorpId;
-    batch.branchId = targetBranchId;
-    batch.periodMonth = dlg.selectedMonth();
-    batch.periodYear = dlg.selectedYear();
-    batch.periodLabel =
-        u"%1 %2"_s.arg(modules::salary::SalaryService::monthNameId(batch.periodMonth)).arg(batch.periodYear);
-    batch.batchNumber = u"SAL/%1/%2/%3"_s.arg(batch.periodYear)
-                            .arg(batch.periodMonth, 2, 10, QChar('0'))
-                            .arg(core::PasswordHasher::generateUuid().left(4).toUpper());
-    batch.sourceFilename = dlg.sourceFilename();
-    batch.createdBy = accountId_;
-    batch.status = u"DRAFT"_s;
-
-    const auto res = modules::salary::SalaryRepository().createBatchWithItems(batch, items);
-    if (!res.ok) {
-        FramelessModalDialog::notice(u"Gagal Menyimpan"_s, res.error, mode_, this);
-        return;
-    }
-    refresh();
-    emit openBatchRequested(batch.id, batch.periodLabel);
+    const QString tabKey = u"salary:import:%1:%2"_s.arg(targetCorpId, targetBranchId);
+    auto* tab = new SalaryExcelImportTab(targetCorpId, targetBranchId, accountId_, mode_);
+    connect(tab, &SalaryExcelImportTab::batchSaved, this, [this](const QString& batchId, const QString& periodLabel) {
+        refresh();
+        emit openBatchRequested(batchId, periodLabel);
+    });
+    connect(tab, &SalaryExcelImportTab::closeRequested, this, [this, tabKey]() { emit closeFormTabRequested(tabKey); });
+    emit openFormTabRequested(tabKey, u"Import Gaji Excel"_s, tab);
 }
 
 void SalaryBatchListPanel::onDownloadTemplateCsv() {

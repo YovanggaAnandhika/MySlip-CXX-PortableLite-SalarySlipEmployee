@@ -27,6 +27,8 @@ public:
 signals:
     void openBatchRequested(const QString& batchId, const QString& batchLabel);
     void openBlankSlipPreviewRequested();
+    void openFormTabRequested(const QString& tabKey, const QString& title, QWidget* formWidget);
+    void closeFormTabRequested(const QString& tabKey);
 
 private slots:
     void onImportCsv();

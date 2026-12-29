@@ -958,6 +958,7 @@ QWidget* SalaryWorkspacePage::createModuleWidget(int moduleIdx) {
                 [this](const QString& batchId, const QString& label) { openBatchDetailTab(batchId, label); });
         connect(p, &SalaryBatchListPanel::openBlankSlipPreviewRequested, this,
                 &SalaryWorkspacePage::openBlankSlipPreviewTab);
+        bindFormSignals(p);
         return p;
     }
     case 1: {
