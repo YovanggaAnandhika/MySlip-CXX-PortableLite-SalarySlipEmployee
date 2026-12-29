@@ -53,12 +53,16 @@ public:
     static QVariantMap fromFirestoreFields(const QJsonObject& fieldsObj);
     static QJsonObject buildCommitPayload(const QString& projectId, const QString& dbSyncId,
                                           const QVector<OutboxEntry>& entries);
+    static QByteArray buildListenPayload(const QString& projectId, const QString& dbSyncId,
+                                         const QString& resumeToken = {});
+    bool applyListenResponse(const QJsonObject& respObj);
 
 private:
     FirestoreSyncEngine() = default;
     ~FirestoreSyncEngine();
 
     void workerLoop();
+    void listenLoop();
     int computeBackoffMs(int consecutiveFailures) const;
 
     mutable QMutex mutex_;
@@ -66,6 +70,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> wakeRequested_{false};
     std::thread worker_;
+    std::thread listenThread_;
 
     FirestoreServiceAccount serviceAccount_{FirestoreConfig::loadEmbedded()};
     std::unique_ptr<IFirestoreTransport> transport_{std::make_unique<CurlFirestoreTransport>()};

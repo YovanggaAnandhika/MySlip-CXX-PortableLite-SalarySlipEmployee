@@ -60,6 +60,12 @@ public:
         return bestResp;
     }
 
+    core::sync::HttpResponse streamPostJson(const QString&, const QByteArray&, const QString&,
+                                            const std::function<bool(const QByteArray&)>&,
+                                            const std::atomic<bool>&) override {
+        return {200, {}, {}, 0, 0};
+    }
+
     core::sync::HttpResponse postJson(const QString&, const QByteArray& jsonBody, const QString& bearerToken) override {
         if (!online) return {0, {}, u"Network offline"_s, static_cast<quint64>(jsonBody.size()), 0};
         if (bearerToken != u"mock-access-token"_s) return {401, R"({"error":"unauthorized"})", {}, 0, 24};
@@ -321,6 +327,41 @@ private slots:
         QCOMPARE(b1Count, 1); // Child branch must NOT be cascaded-deleted by UPSERT!
         QCOMPARE(c2Count, 0);
         // Pull must NOT bounce back into sync_outbox
+        QCOMPARE(engine.pendingCount(), 0);
+
+        // 3. Event-based ListenResponse processing (documentChange + documentDelete)
+        const QJsonObject listenUpsert{
+            {u"documentChange"_s,
+             QJsonObject{
+                 {u"document"_s,
+                  QJsonObject{
+                      {u"name"_s,
+                       u"projects/hndgs-test/databases/(default)/documents/databases/%1/corporations/c1"_s.arg(syncId)},
+                      {u"fields"_s, core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+                                        {u"id"_s, u"c1"_s},
+                                        {u"code"_s, u"C1"_s},
+                                        {u"name"_s, u"Stream Event Updated"_s},
+                                    })},
+                  }},
+             }},
+        };
+        QVERIFY(engine.applyListenResponse(listenUpsert));
+        db.query(u"SELECT name FROM corporations WHERE id='c1';"_s, {},
+                 [&](sqlite3_stmt* s) { c1Name = database::DatabaseManager::colText(s, 0); });
+        QCOMPARE(c1Name, u"Stream Event Updated"_s);
+        QCOMPARE(engine.pendingCount(), 0);
+
+        const QJsonObject listenDelete{
+            {u"documentDelete"_s,
+             QJsonObject{
+                 {u"document"_s,
+                  u"projects/hndgs-test/databases/(default)/documents/databases/%1/branches/b1"_s.arg(syncId)},
+             }},
+        };
+        QVERIFY(engine.applyListenResponse(listenDelete));
+        db.query(u"SELECT count(*) FROM branches WHERE id='b1';"_s, {},
+                 [&](sqlite3_stmt* s) { b1Count = database::DatabaseManager::colInt(s, 0); });
+        QCOMPARE(b1Count, 0);
         QCOMPARE(engine.pendingCount(), 0);
 
         engine.resetDefaultsForTesting();

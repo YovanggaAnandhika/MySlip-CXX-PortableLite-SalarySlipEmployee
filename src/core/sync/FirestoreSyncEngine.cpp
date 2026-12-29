@@ -254,6 +254,7 @@ void FirestoreSyncEngine::start() {
         return;
     }
     worker_ = std::thread([this]() { workerLoop(); });
+    listenThread_ = std::thread([this]() { listenLoop(); });
 }
 
 void FirestoreSyncEngine::notifyNewChanges() {
@@ -267,6 +268,7 @@ void FirestoreSyncEngine::stopAndFlush(int timeoutMs) {
     wakeRequested_.store(true, std::memory_order_release);
     wakeCond_.wakeAll();
     if (worker_.joinable()) worker_.join();
+    if (listenThread_.joinable()) listenThread_.join();
 }
 
 int FirestoreSyncEngine::computeBackoffMs(int consecutiveFailures) const {
@@ -277,7 +279,6 @@ int FirestoreSyncEngine::computeBackoffMs(int consecutiveFailures) const {
 
 void FirestoreSyncEngine::workerLoop() {
     int consecutiveFailures = 0;
-    qint64 lastPullEpoch = 0;
     while (running_.load(std::memory_order_acquire)) {
         if (DatabaseManager::instance().isOpen()) {
             ensureDbSyncId();
@@ -285,24 +286,18 @@ void FirestoreSyncEngine::workerLoop() {
                 const bool ok = flushOnce();
                 consecutiveFailures = ok ? 0 : (consecutiveFailures + 1);
                 if (ok && pendingCount() > 0) {
-                    continue; // Drain remaining batches immediately without waiting 15s
+                    continue; // Drain remaining batches immediately without waiting
                 }
             } else {
                 consecutiveFailures = 0;
             }
-            const qint64 nowEpoch = QDateTime::currentSecsSinceEpoch();
-            if (consecutiveFailures == 0 && (nowEpoch - lastPullEpoch) >= 5) {
-                pullOnce();
-                lastPullEpoch = QDateTime::currentSecsSinceEpoch();
-            }
         } else {
             consecutiveFailures = 0;
-            lastPullEpoch = 0;
         }
 
         const unsigned long waitMs = (consecutiveFailures > 0)
                                          ? static_cast<unsigned long>(computeBackoffMs(consecutiveFailures))
-                                         : 5000UL;
+                                         : 60000UL;
         QMutexLocker lock(&mutex_);
         if (!running_.load(std::memory_order_acquire)) break;
         if (!wakeRequested_.exchange(false, std::memory_order_acq_rel)) {
@@ -631,6 +626,295 @@ bool FirestoreSyncEngine::pullOnce() {
         emit remoteChangesApplied();
     }
     return true;
+}
+
+namespace {
+
+const char* kListenTables[] = {
+    "corporations",
+    "branches",
+    "accounts_departments",
+    "accounts_divisions",
+    "accounts_job_titles",
+    "accounts_permissions_role",
+    "accounts",
+    "accounts_role",
+    "accounts_permissions_lists",
+    "accounts_role_permissions",
+    "accounts_sessions",
+    "salary_components",
+    "tax_configs",
+    "csv_column_mappings",
+    "invoices_salaries",
+    "invoices_salaries_items",
+    "invoices_salaries_item_components",
+    "invoices_salaries_item_taxes",
+    "smtp_configs",
+    "app_settings",
+};
+
+QVector<QByteArray> extractCompleteJsonObjects(QByteArray& buffer) {
+    QVector<QByteArray> objects;
+    int depth = 0;
+    int objStart = -1;
+    bool inString = false;
+    bool escaped = false;
+    int consumedUpTo = 0;
+
+    for (int i = 0; i < buffer.size(); ++i) {
+        const char ch = buffer.at(i);
+        if (inString) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                inString = false;
+            }
+            continue;
+        }
+        if (ch == '"') {
+            inString = true;
+        } else if (ch == '{') {
+            if (depth == 0) objStart = i;
+            ++depth;
+        } else if (ch == '}') {
+            --depth;
+            if (depth == 0 && objStart >= 0) {
+                objects.append(buffer.mid(objStart, i - objStart + 1));
+                objStart = -1;
+                consumedUpTo = i + 1;
+            } else if (depth < 0) {
+                depth = 0;
+            }
+        }
+    }
+    if (consumedUpTo > 0) {
+        buffer.remove(0, consumedUpTo);
+    }
+    return objects;
+}
+
+} // namespace
+
+QByteArray FirestoreSyncEngine::buildListenPayload(const QString& projectId, const QString& dbSyncId,
+                                                   const QString& resumeToken) {
+    const QString parent =
+        u"projects/%1/databases/(default)/documents/databases/%2"_s.arg(projectId, dbSyncId);
+    QJsonArray requests;
+    int targetId = 1;
+    for (const char* tblRaw : kListenTables) {
+        QJsonObject target{
+            {u"targetId"_s, targetId++},
+            {u"query"_s,
+             QJsonObject{
+                 {u"parent"_s, parent},
+                 {u"structuredQuery"_s,
+                  QJsonObject{{u"from"_s, QJsonArray{QJsonObject{{u"collectionId"_s, QString::fromLatin1(tblRaw)}}}}}},
+             }},
+        };
+        if (!resumeToken.isEmpty()) {
+            target.insert(u"resumeToken"_s, resumeToken);
+        }
+        requests.append(QJsonObject{{u"addTarget"_s, target}});
+    }
+    return QJsonDocument(requests).toJson(QJsonDocument::Compact);
+}
+
+bool FirestoreSyncEngine::applyListenResponse(const QJsonObject& respObj) {
+    auto& db = DatabaseManager::instance();
+    if (!db.isOpen()) return false;
+
+    const QString dbSyncId = ensureDbSyncId();
+    if (dbSyncId.isEmpty()) return false;
+
+    if (respObj.contains(u"targetChange"_s)) {
+        const auto tc = respObj.value(u"targetChange"_s).toObject();
+        const QString rt = tc.value(u"resumeToken"_s).toString();
+        if (!rt.isEmpty()) {
+            db.runWithoutOutbox([&]() -> database::DbResult {
+                return db.execPrepared(
+                    u"INSERT INTO app_settings(key, value, updated_at) VALUES('sync_resume_token', ?, datetime('now')) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at;"_s,
+                    {rt});
+            });
+        }
+        return false;
+    }
+
+    auto parseDocPath = [&](const QString& fullName, QString& outTable, QString& outRecId) -> bool {
+        const QString marker = u"/documents/databases/%1/"_s.arg(dbSyncId);
+        const int idx = fullName.indexOf(marker);
+        if (idx < 0) return false;
+        const QString rel = fullName.mid(idx + marker.size());
+        const int slash = rel.indexOf(QLatin1Char('/'));
+        if (slash <= 0) return false;
+        outTable = rel.left(slash);
+        outRecId = rel.mid(slash + 1);
+        return !outTable.isEmpty() && !outRecId.isEmpty();
+    };
+
+    bool changed = false;
+    if (respObj.contains(u"documentChange"_s)) {
+        const auto dc = respObj.value(u"documentChange"_s).toObject();
+        const auto doc = dc.value(u"document"_s).toObject();
+        QString tbl, recId;
+        if (!parseDocPath(doc.value(u"name"_s).toString(), tbl, recId)) return false;
+
+        const QVariantMap fields = fromFirestoreFields(doc.value(u"fields"_s).toObject());
+        db.runWithoutOutbox([&]() -> database::DbResult {
+            int isPending = 0;
+            db.query(u"SELECT 1 FROM sync_outbox WHERE table_name=? AND record_id=? AND status='PENDING' LIMIT 1;"_s,
+                     {tbl, recId}, [&](sqlite3_stmt*) { isPending = 1; });
+            if (isPending) return {true, {}};
+
+            QStringList tableCols;
+            db.query(u"PRAGMA table_info(\"%1\");"_s.arg(tbl), {},
+                     [&](sqlite3_stmt* s) { tableCols.append(DatabaseManager::colText(s, 1)); });
+            QStringList cols, placeholders, updateSets;
+            QVector<QVariant> params;
+            for (const QString& col : tableCols) {
+                if (fields.contains(col)) {
+                    const QString qCol = u"\"%1\""_s.arg(col);
+                    cols.append(qCol);
+                    placeholders.append(u"?"_s);
+                    updateSets.append(u"%1=excluded.%1"_s.arg(qCol));
+                    params.append(fields.value(col));
+                }
+            }
+            if (cols.isEmpty()) return {true, {}};
+
+            QString conflictTarget = u"(\"id\")"_s;
+            if (tbl == u"accounts_role"_s) conflictTarget = u"(\"account_id\", \"role_id\")"_s;
+            else if (tbl == u"accounts_role_permissions"_s) conflictTarget = u"(\"role_id\", \"permission_id\")"_s;
+            else if (tbl == u"app_settings"_s) conflictTarget = u"(\"key\")"_s;
+
+            const QString sql = u"INSERT INTO \"%1\"(%2) VALUES(%3) ON CONFLICT%4 DO UPDATE SET %5;"_s.arg(
+                tbl, cols.join(u", "_s), placeholders.join(u", "_s), conflictTarget, updateSets.join(u", "_s));
+            auto r = db.execPrepared(sql, params);
+            if (r.ok) changed = true;
+            return r;
+        });
+    } else if (respObj.contains(u"documentDelete"_s) || respObj.contains(u"documentRemove"_s)) {
+        const auto dd = respObj.contains(u"documentDelete"_s) ? respObj.value(u"documentDelete"_s).toObject()
+                                                             : respObj.value(u"documentRemove"_s).toObject();
+        QString tbl, recId;
+        if (!parseDocPath(dd.value(u"document"_s).toString(), tbl, recId)) return false;
+        if (tbl == u"app_settings"_s && (recId == u"db_sync_id"_s || recId == u"initial_setup_done"_s)) return false;
+
+        db.runWithoutOutbox([&]() -> database::DbResult {
+            int isPending = 0;
+            db.query(u"SELECT 1 FROM sync_outbox WHERE table_name=? AND record_id=? AND status='PENDING' LIMIT 1;"_s,
+                     {tbl, recId}, [&](sqlite3_stmt*) { isPending = 1; });
+            if (isPending) return {true, {}};
+
+            database::DbResult r{true, {}};
+            if (tbl == u"accounts_role"_s) {
+                const int sep = recId.indexOf(QLatin1Char('_'));
+                if (sep > 0) {
+                    r = db.execPrepared(u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s,
+                                        {recId.left(sep), recId.mid(sep + 1)});
+                }
+            } else if (tbl == u"accounts_role_permissions"_s) {
+                const int sep = recId.indexOf(QLatin1Char('_'));
+                if (sep > 0) {
+                    r = db.execPrepared(u"DELETE FROM accounts_role_permissions WHERE role_id=? AND permission_id=?;"_s,
+                                        {recId.left(sep), recId.mid(sep + 1)});
+                }
+            } else if (tbl == u"app_settings"_s) {
+                r = db.execPrepared(u"DELETE FROM app_settings WHERE key=?;"_s, {recId});
+            } else {
+                r = db.execPrepared(u"DELETE FROM \"%1\" WHERE id=?;"_s.arg(tbl), {recId});
+            }
+            if (r.ok) changed = true;
+            return r;
+        });
+    }
+
+    if (changed) emit remoteChangesApplied();
+    return changed;
+}
+
+void FirestoreSyncEngine::listenLoop() {
+    int consecutiveFailures = 0;
+    while (running_.load(std::memory_order_acquire)) {
+        auto& db = DatabaseManager::instance();
+        if (!db.isOpen()) {
+            QMutexLocker lock(&mutex_);
+            if (!running_.load(std::memory_order_acquire)) break;
+            wakeCond_.wait(&mutex_, 1000UL);
+            continue;
+        }
+
+        FirestoreServiceAccount sa;
+        IFirestoreTransport* transport = nullptr;
+        {
+            QMutexLocker lock(&mutex_);
+            if (!serviceAccount_.isConfigured()) serviceAccount_ = FirestoreConfig::loadEmbedded();
+            sa = serviceAccount_;
+            transport = transport_.get();
+        }
+        if (!sa.isConfigured() || !transport) {
+            QMutexLocker lock(&mutex_);
+            if (!running_.load(std::memory_order_acquire)) break;
+            wakeCond_.wait(&mutex_, 5000UL);
+            continue;
+        }
+
+        const QString dbSyncId = ensureDbSyncId();
+        QString err;
+        const QString token = authClient_.getAccessToken(sa, *transport, &err);
+        if (token.isEmpty()) {
+            ++consecutiveFailures;
+            const unsigned long waitMs = static_cast<unsigned long>(computeBackoffMs(consecutiveFailures));
+            QMutexLocker lock(&mutex_);
+            if (!running_.load(std::memory_order_acquire)) break;
+            wakeCond_.wait(&mutex_, waitMs);
+            continue;
+        }
+
+        QString resumeToken;
+        db.query(u"SELECT value FROM app_settings WHERE key='sync_resume_token' LIMIT 1;"_s, {},
+                 [&](sqlite3_stmt* s) { resumeToken = DatabaseManager::colText(s, 0); });
+
+        const QString listenUrl =
+            u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents:listen"_s.arg(sa.projectId);
+        const QByteArray body = buildListenPayload(sa.projectId, dbSyncId, resumeToken);
+
+        QByteArray streamBuf;
+        const HttpResponse resp = transport->streamPostJson(
+            listenUrl, body, token,
+            [this, &streamBuf](const QByteArray& chunk) -> bool {
+                streamBuf.append(chunk);
+                const auto objs = extractCompleteJsonObjects(streamBuf);
+                for (const QByteArray& rawObj : objs) {
+                    const auto doc = QJsonDocument::fromJson(rawObj);
+                    if (doc.isObject()) {
+                        applyListenResponse(doc.object());
+                    }
+                }
+                return running_.load(std::memory_order_acquire);
+            },
+            running_);
+
+        db.recordTxBytes(resp.txBytes);
+        db.recordRxBytes(resp.rxBytes);
+        if (resp.statusCode == 401) authClient_.invalidateToken();
+
+        if (!running_.load(std::memory_order_acquire)) break;
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+            consecutiveFailures = 0;
+        } else {
+            ++consecutiveFailures;
+            qWarning() << "[FirestoreListen] Stream closed:" << resp.statusCode << resp.error;
+        }
+
+        const unsigned long waitMs =
+            (consecutiveFailures > 0) ? static_cast<unsigned long>(computeBackoffMs(consecutiveFailures)) : 1000UL;
+        QMutexLocker lock(&mutex_);
+        if (!running_.load(std::memory_order_acquire)) break;
+        wakeCond_.wait(&mutex_, waitMs);
+    }
 }
 
 } // namespace salaryreport::core::sync
