@@ -136,7 +136,89 @@ QString FirestoreSyncEngine::ensureDbSyncId() {
     db.execPrepared(
         u"INSERT OR REPLACE INTO app_settings(key, value, updated_at) VALUES('db_sync_id', ?, datetime('now'));"_s,
         {syncId});
+    // Existing DB selected for the first time: backfill all pre-existing rows into sync_outbox
+    backfillAllTablesToOutbox();
     return syncId;
+}
+
+int FirestoreSyncEngine::backfillAllTablesToOutbox() {
+    auto& db = DatabaseManager::instance();
+    if (!db.isOpen()) return 0;
+
+    static const char* kSyncTables[] = {
+        "corporations",
+        "branches",
+        "accounts_departments",
+        "accounts_divisions",
+        "accounts_job_titles",
+        "accounts",
+        "accounts_permissions_role",
+        "accounts_role",
+        "accounts_permissions_lists",
+        "accounts_sessions",
+        "salary_components",
+        "tax_configs",
+        "csv_column_mappings",
+        "invoices_salaries",
+        "invoices_salaries_items",
+        "invoices_salaries_item_components",
+        "invoices_salaries_item_taxes",
+        "smtp_configs",
+        "app_settings",
+    };
+
+    int totalQueued = 0;
+    db.transaction([&]() -> database::DbResult {
+        for (const char* tblRaw : kSyncTables) {
+            const QString tbl = QString::fromLatin1(tblRaw);
+            QVector<QPair<QString, QString>> rows;
+            const QString sql = u"SELECT * FROM \"%1\";"_s.arg(tbl);
+            db.query(sql, {}, [&](sqlite3_stmt* s) {
+                QJsonObject obj;
+                const int cols = sqlite3_column_count(s);
+                for (int c = 0; c < cols; ++c) {
+                    const QString colName = QString::fromUtf8(sqlite3_column_name(s, c));
+                    const int colType = sqlite3_column_type(s, c);
+                    if (colType == SQLITE_NULL) {
+                        obj.insert(colName, QJsonValue::Null);
+                    } else if (colType == SQLITE_INTEGER) {
+                        obj.insert(colName, static_cast<qint64>(sqlite3_column_int64(s, c)));
+                    } else if (colType == SQLITE_FLOAT) {
+                        obj.insert(colName, sqlite3_column_double(s, c));
+                    } else {
+                        obj.insert(colName, DatabaseManager::colText(s, c));
+                    }
+                }
+                QString recId;
+                if (tbl == u"accounts_role"_s) {
+                    recId = u"%1_%2"_s.arg(obj.value(u"account_id"_s).toString(), obj.value(u"role_id"_s).toString());
+                } else if (tbl == u"app_settings"_s) {
+                    recId = obj.value(u"key"_s).toString();
+                } else {
+                    recId = obj.value(u"id"_s).toString();
+                }
+                if (!recId.isEmpty()) {
+                    rows.append({recId, QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact))});
+                }
+            });
+
+            for (const auto& row : rows) {
+                int alreadyPending = 0;
+                db.query(
+                    u"SELECT 1 FROM sync_outbox WHERE table_name=? AND record_id=? AND status='PENDING' LIMIT 1;"_s,
+                    {tbl, row.first}, [&](sqlite3_stmt*) { alreadyPending = 1; });
+                if (alreadyPending) continue;
+
+                auto r = db.execPrepared(
+                    u"INSERT INTO sync_outbox(table_name, record_id, op, payload_json) VALUES(?, ?, 'UPSERT', ?);"_s,
+                    {tbl, row.first, row.second});
+                if (!r.ok) return r;
+                ++totalQueued;
+            }
+        }
+        return {true, {}};
+    });
+    return totalQueued;
 }
 
 int FirestoreSyncEngine::pendingCount() const {

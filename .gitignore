@@ -1,6 +1,7 @@
 # Build & Packaging Outputs
 .build/
 build/
+resources/config/firestore_sa.json
 build-*/
 cmake-build-*/
 dist/

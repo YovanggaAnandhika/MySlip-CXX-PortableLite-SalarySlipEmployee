@@ -106,7 +106,24 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
                  const QString batchId = table_->item(row, 0)->data(Qt::UserRole).toString();
                  const QString label = table_->item(row, 3)->text();
                  if (!batchId.isEmpty()) emit openBatchRequested(batchId, label);
-             }});
+             },
+         .onDeleteAll =
+             [this]() {
+                 if (!FramelessModalDialog::confirm(
+                         u"Hapus Semua Batch Gaji"_s,
+                         u"Seluruh batch gaji dan rincian slip pada scope aktif akan dihapus permanen. Lanjutkan?"_s,
+                         mode_, this, true)) {
+                     return;
+                 }
+                 auto& db = database::DatabaseManager::instance();
+                 QString sql = u"DELETE FROM invoices_salaries WHERE 1=1"_s;
+                 QVector<QVariant> params;
+                 database::DatabaseManager::appendTenantFilter(sql, params, QString(), corpId_, branchId_);
+                 sql += u";"_s;
+                 db.execPrepared(sql, params);
+                 refresh();
+             },
+         .deleteAllPermission = u"salary.delete_all"_s});
 
     pagination_ = new PaginationBar(this);
     connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });

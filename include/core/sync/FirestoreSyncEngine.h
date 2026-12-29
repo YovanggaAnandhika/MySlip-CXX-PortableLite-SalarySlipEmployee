@@ -35,6 +35,7 @@ public:
     bool flushOnce();
     int pendingCount() const;
     QString ensureDbSyncId();
+    int backfillAllTablesToOutbox();
 
     void setServiceAccountForTesting(const FirestoreServiceAccount& sa);
     void setTransportForTesting(std::unique_ptr<IFirestoreTransport> transport);

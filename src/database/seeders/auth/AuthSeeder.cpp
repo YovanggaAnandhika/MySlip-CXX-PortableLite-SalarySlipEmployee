@@ -20,14 +20,58 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
         const char* desc;
     };
     const PermSeed perms[] = {
+        // Wildcards
+        {"WILDCARD", "*", "Akses Penuh (Wildcard Global)",
+         "Mengizinkan seluruh modul, sub-modul, dan semua aksi termasuk hapus semua data"},
+        {"WILDCARD", "salary.*", "Wildcard Modul Gaji",
+         "Akses penuh ke seluruh sub-modul dan aksi Data Gaji (lihat, import, PDF, email, hapus)"},
+        {"WILDCARD", "auth.*", "Wildcard Modul Akun & Keamanan",
+         "Akses penuh ke sub-modul Karyawan & Akun, Role & Permission, serta Sesi Login"},
+        {"WILDCARD", "master.*", "Wildcard Modul Master Data",
+         "Akses penuh ke seluruh sub-modul Master (Perusahaan, Cabang, Org, Komponen, Pajak, Excel)"},
+        {"WILDCARD", "smtp.*", "Wildcard Modul SMTP",
+         "Akses penuh ke sub-modul Konfigurasi SMTP dan pengiriman uji coba"},
+        {"WILDCARD", "system.*", "Wildcard Administrasi Sistem",
+         "Akses penuh aksi tingkat sistem termasuk hapus massal dan sinkronisasi"},
+
+        // Modul Data Gaji & Sub-modul
         {"SALARY", "salary.view", "Lihat Data Gaji", "Melihat daftar batch dan rincian gaji karyawan"},
-        {"SALARY", "salary.import", "Import CSV Gaji", "Mengunggah dan memparsing CSV gaji bulanan"},
+        {"SALARY", "salary.import", "Import Excel Gaji", "Mengunggah dan memparsing file .xlsx/.xls gaji bulanan"},
+        {"SALARY", "salary.delete", "Hapus Batch Gaji", "Menghapus satu batch gaji beserta rincian slipnya"},
+        {"SALARY", "salary.delete_all", "Hapus Semua Data Gaji", "Menghapus seluruh batch gaji pada scope aktif"},
         {"SALARY", "salary.pdf.download", "Unduh Slip PDF", "Mengunduh template PDF kosong dan slip gaji berpassword"},
+        {"SALARY", "salary.pdf.preview", "Preview Slip PDF", "Melihat pratinjau rincian slip gaji karyawan"},
         {"SALARY", "salary.email.send", "Kirim Slip Email", "Mengirim slip gaji PDF ke email karyawan via SMTP"},
-        {"MASTER", "master.org.manage", "Kelola Organisasi & Pajak",
-         "Mengelola Corp, Branch, Dept, Divisi, Jabatan, Komponen, Pajak, & Kolom Excel"},
-        {"MASTER", "master.account.manage", "Kelola Akun & Role", "Mengelola akun karyawan, role, dan permission"},
+
+        // Modul Akun, Role & Sesi (Sub-modul)
+        {"AUTH", "master.account.manage", "Kelola Akun & Role", "Akses penuh manajemen akun, role, dan permission"},
+        {"AUTH", "auth.account.view", "Lihat Daftar Akun", "Melihat daftar karyawan dan akun login"},
+        {"AUTH", "auth.account.create", "Tambah Akun Karyawan", "Membuat akun karyawan baru"},
+        {"AUTH", "auth.account.edit", "Ubah Akun Karyawan", "Mengubah data karyawan, jabatan, dan password akun"},
+        {"AUTH", "auth.account.delete", "Hapus Akun Karyawan", "Menghapus akun karyawan tertentu"},
+        {"AUTH", "auth.role.view", "Lihat Role & Permission", "Melihat daftar role, grup role, dan daftar permission"},
+        {"AUTH", "auth.role.manage", "Kelola Role & Akses", "Menambah, mengubah, atau menghapus role serta mapping akun"},
+        {"AUTH", "auth.permission.manage", "Kelola Daftar Permission", "Menambah, mengubah, atau menghapus kode permission"},
+        {"AUTH", "auth.session.view", "Monitoring Sesi Login", "Melihat daftar sesi login aktif"},
+        {"AUTH", "auth.session.revoke", "Putuskan Sesi Login", "Menghapus atau mencabut sesi login aktif"},
+
+        // Modul Master Data (Sub-modul)
+        {"MASTER", "master.org.manage", "Kelola Semua Master Data",
+         "Mengelola Perusahaan, Cabang, Dept, Divisi, Jabatan, Komponen, Pajak, & Kolom Excel"},
+        {"MASTER", "master.corp.manage", "Sub-modul Perusahaan", "Kelola data perusahaan (corporations)"},
+        {"MASTER", "master.branch.manage", "Sub-modul Cabang", "Kelola data cabang (branches)"},
+        {"MASTER", "master.dept.manage", "Sub-modul Departemen", "Kelola data departemen"},
+        {"MASTER", "master.division.manage", "Sub-modul Divisi", "Kelola data divisi"},
+        {"MASTER", "master.job.manage", "Sub-modul Jabatan", "Kelola data jabatan (job titles)"},
+        {"MASTER", "master.component.manage", "Sub-modul Komponen Gaji", "Kelola komponen pendapatan & potongan gaji"},
+        {"MASTER", "master.tax.manage", "Sub-modul Pajak (PPN/PPh)", "Kelola konfigurasi tarif pajak"},
+        {"MASTER", "master.csv_mapping.manage", "Sub-modul Mapping Excel", "Kelola mapping header kolom import Excel"},
+
+        // Modul SMTP & Sistem
         {"SMTP", "config.smtp.manage", "Kelola Konfigurasi SMTP", "Mengelola profil SMTP pengirim email slip gaji"},
+        {"SMTP", "smtp.test.send", "Uji Kirim Email SMTP", "Mengirim email uji coba koneksi SMTP"},
+        {"SYSTEM", "system.delete_all", "Hapus Semua Data Tabel",
+         "Menampilkan aksi klik kanan Hapus Semua Data dengan konfirmasi di seluruh modul"},
     };
 
     for (const auto& p : perms) {

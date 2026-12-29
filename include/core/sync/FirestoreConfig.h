@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FirestoreEmbeddedSecret.h"
+
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -45,6 +47,10 @@ public:
     }
 
     static FirestoreServiceAccount loadEmbedded() {
+        if (kFirestoreEmbeddedJson && kFirestoreEmbeddedJson[0] != '\0') {
+            auto sa = fromJson(QByteArray(kFirestoreEmbeddedJson));
+            if (sa.isConfigured()) return sa;
+        }
         QFile resFile(QStringLiteral(":/config/firestore_sa.json"));
         if (resFile.exists() && resFile.open(QIODevice::ReadOnly)) {
             auto sa = fromJson(resFile.readAll());

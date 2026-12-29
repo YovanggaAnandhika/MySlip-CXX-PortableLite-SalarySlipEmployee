@@ -5,6 +5,7 @@
 #include "database/LocalDbConfig.h"
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
+#include "modules/auth/AuthService.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -157,6 +158,44 @@ private slots:
         QVERIFY(writes.size() >= 4); // 1 metadata doc + 3 outbox ops
 
         engine.resetDefaultsForTesting();
+        db.close();
+    }
+
+    void testExistingDbBackfillAndWildcardPermissions() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"existing.db"_s), u"SyncPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        // Simulate an existing DB that had data before sync_outbox was ever flushed
+        QVERIFY(db.exec(u"DELETE FROM sync_outbox;"_s).ok);
+        QVERIFY(db.exec(u"DELETE FROM app_settings WHERE key='db_sync_id';"_s).ok);
+
+        auto& engine = core::sync::FirestoreSyncEngine::instance();
+        QCOMPARE(engine.pendingCount(), 0);
+        const QString syncId = engine.ensureDbSyncId();
+        QVERIFY(syncId.startsWith(u"myslip-"_s));
+        // Backfill must enqueue all pre-existing seeded rows
+        QVERIFY(engine.pendingCount() > 40);
+
+        // Verify wildcard permission matching
+        modules::auth::SessionRecord sess;
+        sess.loggedIn = true;
+        sess.permissions = {u"salary.*"_s};
+        modules::auth::AuthService::setCurrentSession(sess);
+        QVERIFY(modules::auth::AuthService::hasPermission(u"salary.view"_s));
+        QVERIFY(modules::auth::AuthService::hasPermission(u"salary.pdf.download"_s));
+        QVERIFY(modules::auth::AuthService::hasPermission(u"salary.delete_all"_s));
+        QVERIFY(!modules::auth::AuthService::hasPermission(u"system.delete_all"_s));
+
+        sess.permissions = {u"*"_s};
+        modules::auth::AuthService::setCurrentSession(sess);
+        QVERIFY(modules::auth::AuthService::hasPermission(u"system.delete_all"_s));
+        QVERIFY(modules::auth::AuthService::hasPermission(u"master.corp.manage"_s));
+
+        modules::auth::AuthService::setCurrentSession({});
         db.close();
     }
 };

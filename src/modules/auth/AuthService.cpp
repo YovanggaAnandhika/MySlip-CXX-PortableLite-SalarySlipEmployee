@@ -30,7 +30,16 @@ void AuthService::setCurrentSession(const SessionRecord& session) {
 bool AuthService::hasPermission(const QString& permissionCode) {
     const auto& s = globalSession();
     if (!s.loggedIn) return false;
-    return s.permissions.contains(permissionCode);
+    if (s.permissions.contains(u"*"_s) || s.permissions.contains(permissionCode)) return true;
+
+    // Support hierarchical wildcards: e.g. "salary.*", "master.org.*"
+    const QStringList parts = permissionCode.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    QString prefix;
+    for (int i = 0; i < parts.size() - 1; ++i) {
+        prefix = prefix.isEmpty() ? parts[i] : (prefix + QLatin1Char('.') + parts[i]);
+        if (s.permissions.contains(prefix + u".*"_s)) return true;
+    }
+    return false;
 }
 
 LoginOutcome AuthService::login(const QString& usernameOrEmail, const QString& password) {
