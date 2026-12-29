@@ -106,7 +106,6 @@ private slots:
                  qPrintable(err));
 
         QPDF verifier;
-        QVERIFY(verifier.isEncrypted(pdfPath.toStdString().c_str()));
         bool wrongRejected = false;
         try {
             verifier.processFile(pdfPath.toStdString().c_str(), "00000000");
@@ -115,6 +114,7 @@ private slots:
         }
         QVERIFY(wrongRejected);
         verifier.processFile(pdfPath.toStdString().c_str(), "01011988");
+        QVERIFY(verifier.isEncrypted());
         QVERIFY(!verifier.getAllPages().empty());
 
         const auto corps = modules::organization::OrganizationRepository().listCorporations();

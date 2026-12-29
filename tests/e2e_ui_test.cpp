@@ -43,7 +43,7 @@ private slots:
         sess.employeeCode = accounts.first().employeeCode;
         sess.loggedIn = true;
 
-        views::SalaryWorkspacePage page;
+        views::SalaryWorkspacePage page(views::ThemeMode::Light);
         page.resize(1280, 800);
         page.refreshContext(sess);
         page.show();
