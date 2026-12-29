@@ -2,6 +2,7 @@
 
 #include "modules/auth/AuthRepository.h"
 #include "modules/master/MasterConfigRepository.h"
+#include "modules/salary/SalaryXlsxCodec.h"
 
 #include <QFile>
 #include <QHash>
@@ -83,29 +84,47 @@ QStringList SalaryCsvParser::splitCsvLine(const QString& line, QChar delimiter) 
 CsvParseResult SalaryCsvParser::parseFile(const QString& filePath, const QString& corpId, const QString& branchId,
                                           const QString& profileName, double optionalPpnRate) {
     CsvParseResult result;
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        result.error = u"Gagal membuka file CSV: %1"_s.arg(filePath);
-        return result;
-    }
+    QVector<QStringList> sheetRows;
 
-    QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
-    QString firstLine;
-    while (!in.atEnd()) {
-        firstLine = in.readLine();
-        if (!firstLine.trimmed().isEmpty()) break;
-    }
-    if (firstLine.isEmpty()) {
-        result.error = u"File CSV kosong."_s;
-        return result;
-    }
-    if (firstLine.startsWith(QChar(0xFEFF))) {
-        firstLine.remove(0, 1);
-    }
+    if (filePath.endsWith(u".xlsx"_s, Qt::CaseInsensitive) || filePath.endsWith(u".xls"_s, Qt::CaseInsensitive)) {
+        QString xlsxErr;
+        if (!SalaryXlsxCodec::readSheetRows(filePath, sheetRows, &xlsxErr)) {
+            result.error = xlsxErr;
+            return result;
+        }
+        result.headers = sheetRows.first();
+    } else {
+        QFile file(filePath);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            result.error = u"Gagal membuka file: %1"_s.arg(filePath);
+            return result;
+        }
 
-    const QChar delim = detectDelimiter(firstLine);
-    result.headers = splitCsvLine(firstLine, delim);
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+        QString firstLine;
+        while (!in.atEnd()) {
+            firstLine = in.readLine();
+            if (!firstLine.trimmed().isEmpty()) break;
+        }
+        if (firstLine.isEmpty()) {
+            result.error = u"File kosong."_s;
+            return result;
+        }
+        if (firstLine.startsWith(QChar(0xFEFF))) {
+            firstLine.remove(0, 1);
+        }
+
+        const QChar delim = detectDelimiter(firstLine);
+        result.headers = splitCsvLine(firstLine, delim);
+        sheetRows.append(result.headers);
+        while (!in.atEnd()) {
+            const QString line = in.readLine();
+            if (!line.trimmed().isEmpty()) {
+                sheetRows.append(splitCsvLine(line, delim));
+            }
+        }
+    }
 
     master::MasterConfigRepository masterRepo;
     const auto mappings = masterRepo.listCsvMappings(corpId, branchId, profileName);
@@ -137,13 +156,9 @@ CsvParseResult SalaryCsvParser::parseFile(const QString& filePath, const QString
         accByCode.insert(a.employeeCode.trimmed().toUpper(), a);
     }
 
-    int lineNum = 1;
-    while (!in.atEnd()) {
-        const QString line = in.readLine();
-        ++lineNum;
-        if (line.trimmed().isEmpty()) continue;
-
-        const QStringList cols = splitCsvLine(line, delim);
+    for (int rowIdx = 1; rowIdx < sheetRows.size(); ++rowIdx) {
+        const QStringList& cols = sheetRows[rowIdx];
+        const int lineNum = rowIdx + 1;
         InvoiceSalaryItemRecord item;
         bool hasExplicitGross = false;
         bool hasExplicitThp = false;
@@ -171,7 +186,13 @@ CsvParseResult SalaryCsvParser::parseFile(const QString& filePath, const QString
                 } else if (m.targetKey == u"employee_email"_s) {
                     item.employeeEmail = val;
                 } else if (m.targetKey == u"birth_date"_s) {
-                    item.birthDate = val;
+                    bool isSerial = false;
+                    const double serial = val.toDouble(&isSerial);
+                    if (isSerial && serial > 1000.0) {
+                        item.birthDate = SalaryXlsxCodec::excelSerialToIsoDate(serial);
+                    } else {
+                        item.birthDate = val;
+                    }
                 } else if (m.targetKey == u"division_name"_s) {
                     item.divisionName = val;
                 } else if (m.targetKey == u"attendance_days"_s) {
