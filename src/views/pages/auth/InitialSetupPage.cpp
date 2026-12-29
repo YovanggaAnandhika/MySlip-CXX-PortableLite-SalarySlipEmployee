@@ -91,6 +91,8 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
 
     // Top bar (edge-to-edge full width)
     topBar_ = new QWidget(this);
+    topBar_->setObjectName(u"WizardTopBar"_s);
+    topBar_->setAttribute(Qt::WA_StyledBackground, true);
     topBar_->setFixedHeight(68);
     auto* topLay = new QHBoxLayout(topBar_);
     topLay->setContentsMargins(32, 0, 32, 0);
@@ -297,6 +299,8 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
 
     // Edge-to-edge bottom bar: Left (Back), Center (Modern Dots), Right (Selanjutnya / Setup & Migrasi)
     bottomBar_ = new QWidget(this);
+    bottomBar_->setObjectName(u"WizardBottomBar"_s);
+    bottomBar_->setAttribute(Qt::WA_StyledBackground, true);
     bottomBar_->setFixedHeight(74);
     auto* botLay = new QHBoxLayout(bottomBar_);
     botLay->setContentsMargins(32, 0, 32, 0);
@@ -376,11 +380,11 @@ void InitialSetupPage::updateStepVisuals() {
     const int step = stepStack_ ? stepStack_->currentIndex() : 0;
 
     if (topBar_) {
-        topBar_->setStyleSheet(u"background-color: %1; border-bottom: 1px solid %2;"_s
+        topBar_->setStyleSheet(u"QWidget#WizardTopBar { background-color: %1; border-bottom: 1px solid %2; }"_s
                                    .arg(c.surface.name(), c.border.name()));
     }
     if (bottomBar_) {
-        bottomBar_->setStyleSheet(u"background-color: %1; border-top: 1px solid %2;"_s
+        bottomBar_->setStyleSheet(u"QWidget#WizardBottomBar { background-color: %1; border-top: 1px solid %2; }"_s
                                       .arg(c.surface.name(), c.border.name()));
     }
     if (stepCountLbl_) {

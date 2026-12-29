@@ -23,7 +23,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     resize(1340, 840);
 
     QSettings settings(u"DKA"_s, u"SALARYREPORT"_s);
-    mode_ = (settings.value(u"ui/theme"_s, u"light"_s).toString() == u"dark"_s) ? ThemeMode::Dark : ThemeMode::Light;
+    mode_ = (settings.value(u"ui/theme_v2"_s, u"light"_s).toString() == u"dark"_s) ? ThemeMode::Dark : ThemeMode::Light;
 
     stack_ = new QStackedWidget(this);
     setCentralWidget(stack_);
@@ -109,7 +109,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
 void MainWindow::toggleTheme() {
     const ThemeMode next = (mode_ == ThemeMode::Dark) ? ThemeMode::Light : ThemeMode::Dark;
     QSettings settings(u"DKA"_s, u"SALARYREPORT"_s);
-    settings.setValue(u"ui/theme"_s, next == ThemeMode::Light ? u"light"_s : u"dark"_s);
+    settings.setValue(u"ui/theme_v2"_s, next == ThemeMode::Light ? u"light"_s : u"dark"_s);
     applyTheme(next);
 }
 
