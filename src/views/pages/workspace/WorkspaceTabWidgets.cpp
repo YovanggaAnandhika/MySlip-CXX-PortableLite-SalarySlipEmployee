@@ -125,6 +125,7 @@ WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QWidget(parent) {
     tabScroll_->setFrameShape(QFrame::NoFrame);
     tabScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     tabScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tabScroll_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     tabScroll_->setWidgetResizable(false);
     tabScroll_->setFixedHeight(37);
     tabScroll_->setStyleSheet(u"QScrollArea { background: transparent; border: none; }"_s);
@@ -177,6 +178,7 @@ int WorkspaceTabWidget::addTab(QWidget* page, const QString& label) {
         const QSignalBlocker blocker(bar_);
         bar_->insertTab(idx, label);
     }
+    setEmptyState(false);
     syncTabBarWidth();
     return idx;
 }
@@ -187,6 +189,7 @@ void WorkspaceTabWidget::removeTab(int index) {
     stack_->removeWidget(w);
     bar_->removeTab(index);
     syncTabBarWidth();
+    setEmptyState(stack_->count() == 0);
     if (bar_->count() > 0 && bar_->currentIndex() >= 0) {
         stack_->setCurrentIndex(bar_->currentIndex());
     }
@@ -233,7 +236,7 @@ void WorkspaceTabWidget::setEmptyOverlay(QWidget* overlay) {
     if (emptyOverlay_) {
         emptyOverlay_->setParent(this);
         emptyOverlay_->setGeometry(rect());
-        emptyOverlay_->setVisible(isEmpty_);
+        setEmptyState(stack_->count() == 0);
     }
 }
 
@@ -264,7 +267,12 @@ void WorkspaceTabWidget::syncTabBarWidth() {
 TabWheelScrollFilter::TabWheelScrollFilter(QScrollArea* scrollArea)
     : QObject(scrollArea), scrollArea_(scrollArea) {}
 
-bool TabWheelScrollFilter::eventFilter(QObject*, QEvent* event) {
+bool TabWheelScrollFilter::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == scrollArea_->viewport() && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+        if (auto* bar = qobject_cast<QTabBar*>(scrollArea_->widget())) {
+            bar->setFixedWidth(qMax(bar->sizeHint().width(), scrollArea_->viewport()->width()));
+        }
+    }
     if (event->type() == QEvent::Wheel && scrollArea_) {
         auto* we = static_cast<QWheelEvent*>(event);
         QScrollBar* hBar = scrollArea_->horizontalScrollBar();
