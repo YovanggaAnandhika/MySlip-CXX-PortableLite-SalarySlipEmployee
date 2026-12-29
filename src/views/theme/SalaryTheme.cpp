@@ -85,6 +85,7 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
         QWidget#WorkspaceSidebar { background-color: __BG_SECONDARY__; border-right: 1px solid __BORDER__; }
         QWidget#WorkspaceFooter { background-color: __BG_SECONDARY__; border-top: 1px solid __BORDER__; }
         QWidget#PanelHeaderBar { background-color: __SURFACE__; border-bottom: 1px solid __BORDER__; }
+        QWidget#TableSearchBar { background-color: __SURFACE__; border-bottom: 1px solid __BORDER__; }
         QWidget#PaginationBar { background-color: __SURFACE__; border-top: 1px solid __BORDER__; }
         QLabel#PaginationInfoLabel, QLabel#PaginationSizeLabel, QLabel#PaginationPageLabel {
             color: __TEXT_SECONDARY__; font-size: 12px; font-weight: 500;

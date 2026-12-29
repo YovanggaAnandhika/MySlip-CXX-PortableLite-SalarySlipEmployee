@@ -923,6 +923,7 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     root->addWidget(headerBar);
 
     auto* table = createCleanTable(headers, stretchCol, host);
+    root->addWidget(createTableSearchBar(table, host));
     root->addWidget(table, 1);
 
     auto* pg = new PaginationBar(host);
@@ -970,6 +971,7 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     auto* table = createCleanTable(headers, stretchCol, host);
+    root->addWidget(createTableSearchBar(table, host));
     root->addWidget(table, 1);
 
     auto* pg = new PaginationBar(host);
@@ -991,6 +993,68 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     attachTableContextMenu(
         table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh});
     return table;
+}
+
+QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent) {
+    auto* bar = new QWidget(parent);
+    bar->setObjectName(u"TableSearchBar"_s);
+    bar->setAttribute(Qt::WA_StyledBackground, true);
+    auto* lay = new QHBoxLayout(bar);
+    lay->setContentsMargins(20, 8, 20, 8);
+    lay->setSpacing(8);
+
+    auto* edit = new QLineEdit(bar);
+    edit->setObjectName(u"TableSearchInput"_s);
+    edit->setPlaceholderText(u"Cari data..."_s);
+    edit->setClearButtonEnabled(true);
+    edit->setFixedHeight(32);
+
+    QPixmap pm(28, 28);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(QColor(0x94, 0xA3, 0xB8), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawEllipse(QRectF(5, 5, 12, 12));
+        p.drawLine(QPointF(15.5, 15.5), QPointF(22, 22));
+    }
+    pm.setDevicePixelRatio(2.0);
+    edit->addAction(QIcon(pm), QLineEdit::LeadingPosition);
+
+    auto applyFilter = [table, edit]() {
+        if (!table) return;
+        const QString q = edit->text().trimmed();
+        const int rows = table->rowCount();
+        const int cols = table->columnCount();
+        for (int r = 0; r < rows; ++r) {
+            if (q.isEmpty()) {
+                table->setRowHidden(r, false);
+                continue;
+            }
+            bool matched = false;
+            for (int c = 0; c < cols; ++c) {
+                if (auto* it = table->item(r, c)) {
+                    if (it->text().contains(q, Qt::CaseInsensitive)) {
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+            table->setRowHidden(r, !matched);
+        }
+    };
+
+    QObject::connect(edit, &QLineEdit::textChanged, bar, [applyFilter](const QString&) { applyFilter(); });
+    if (table && table->model()) {
+        QObject::connect(table->model(), &QAbstractItemModel::rowsInserted, bar, [edit, applyFilter]() {
+            if (!edit->text().trimmed().isEmpty()) {
+                QTimer::singleShot(0, edit, applyFilter);
+            }
+        });
+    }
+
+    lay->addWidget(edit, 1);
+    return bar;
 }
 
 bool ensureTenantForAction(const QString& currentCorpId, const QString& currentBranchId, QString& outCorpId,

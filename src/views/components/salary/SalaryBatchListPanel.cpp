@@ -73,6 +73,7 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     table_ = createCleanTable({u"No. Batch"_s, u"Perusahaan"_s, u"Cabang"_s, u"Periode Bulan"_s, u"File Sumber"_s,
                                u"Karyawan"_s, u"Total Bruto"_s, u"Total PPN"_s, u"Total Take Home"_s, u"Status"_s},
                               4, this);
+    root->addWidget(createTableSearchBar(table_, this));
 
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         if (row < 0) return;

@@ -77,6 +77,7 @@ private slots:
         firstNav->click();
         QVERIFY(tabs->count() >= 1);
         QCOMPARE(tabs->tabBar()->tabRect(0).left(), 0);
+        QVERIFY(tabs->findChild<QLineEdit*>(u"TableSearchInput"_s) != nullptr);
 
         bool hasAllCorpLabel = false;
         bool hasAllBranchLabel = false;

@@ -83,6 +83,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
                                u"Tgl Lahir"_s, u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s,
                                u"Aksi"_s},
                               3, this);
+    root->addWidget(createTableSearchBar(table_, this));
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         if (row < 0 || row >= items_.size()) return;
         const auto& it = items_[row];
