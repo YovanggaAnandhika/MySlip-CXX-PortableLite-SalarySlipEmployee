@@ -7,20 +7,20 @@ namespace salaryreport::views {
 ThemeColors SalaryTheme::colors(ThemeMode mode) {
     if (mode == ThemeMode::Dark) {
         return {
-            QColor(u"#0B1220"_s), // bgPrimary
-            QColor(u"#0F172A"_s), // bgSecondary
-            QColor(u"#111827"_s), // surface
-            QColor(u"#1E293B"_s), // surfaceHover
-            QColor(u"#1D4ED8"_s), // selectionBg
-            QColor(u"#1E293B"_s), // border
-            QColor(u"#1F2937"_s), // borderSubtle
-            QColor(u"#F8FAFC"_s), // textPrimary
-            QColor(u"#94A3B8"_s), // textSecondary
+            QColor(u"#09090B"_s), // bgPrimary (obsidian black)
+            QColor(u"#111318"_s), // bgSecondary (header/sidebar/footer)
+            QColor(u"#18181B"_s), // surface (zinc-900)
+            QColor(u"#27272A"_s), // surfaceHover (zinc-800)
+            QColor(u"#1E293B"_s), // selectionBg
+            QColor(u"#27272A"_s), // border
+            QColor(u"#1F2329"_s), // borderSubtle
+            QColor(u"#FAFAFA"_s), // textPrimary
+            QColor(u"#A1A1AA"_s), // textSecondary
             QColor(u"#2563EB"_s), // accent
             QColor(u"#1D4ED8"_s), // accentHover
-            QColor(u"#22C55E"_s), // success
-            QColor(u"#F59E0B"_s), // warning
-            QColor(u"#EF4444"_s), // danger
+            QColor(u"#2EA043"_s), // success
+            QColor(u"#D29922"_s), // warning
+            QColor(u"#F85149"_s), // danger
             QColor(37, 99, 235, 45),
         };
     }
@@ -66,8 +66,8 @@ QPalette SalaryTheme::appPalette(ThemeMode mode) {
 QString SalaryTheme::buildStylesheet(ThemeMode mode) {
     const auto p = colors(mode);
     const QString navActiveBg =
-        (mode == ThemeMode::Dark) ? u"rgba(37, 99, 235, 0.22)"_s : u"rgba(37, 99, 235, 0.12)"_s;
-    const QString navActiveFg = (mode == ThemeMode::Dark) ? u"#93C5FD"_s : u"#1D4ED8"_s;
+        (mode == ThemeMode::Dark) ? u"#F5F5F5"_s : u"rgba(37, 99, 235, 0.12)"_s;
+    const QString navActiveFg = (mode == ThemeMode::Dark) ? u"#111318"_s : u"#1D4ED8"_s;
 
     QString css = QStringLiteral(R"(
         * { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; outline: none; }
@@ -174,10 +174,10 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
         QPushButton#SidebarNavBtn { background: transparent; border: none; border-radius: 8px; padding: 0px; text-align: left; }
         QPushButton#SidebarNavBtn:hover { background-color: __SURFACE_HOVER__; }
         QPushButton#SidebarNavBtn[active="true"] { background-color: __NAV_ACTIVE_BG__; }
-        QPushButton#SidebarNavBtn[active="true"] QLabel#NavTitle { color: __NAV_ACTIVE_FG__; }
+        QPushButton#SidebarNavBtn[active="true"] QLabel#NavTitle { color: __NAV_ACTIVE_FG__; font-weight: 700; }
         QPushButton#SidebarNavBtn[active="true"] QLabel#NavDesc { color: __NAV_ACTIVE_FG__; }
-        QLabel#NavTitle { font-size: 13px; font-weight: 700; color: __TEXT_PRIMARY__; }
-        QLabel#NavDesc { font-size: 11px; color: __TEXT_SECONDARY__; }
+        QLabel#NavTitle { font-size: 13px; font-weight: 600; color: __TEXT_PRIMARY__; }
+        QLabel#NavDesc { font-size: 10.5px; font-weight: 500; color: __TEXT_SECONDARY__; }
 
         QWidget#SubTabWrap { background-color: __SURFACE__; border-bottom: 1px solid __BORDER__; }
         QTabBar#SubTabBar { background: transparent; border: none; }
