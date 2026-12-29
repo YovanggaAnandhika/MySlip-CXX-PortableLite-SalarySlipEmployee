@@ -1,12 +1,16 @@
 #pragma once
 
+#include "modules/salary/SalaryModels.h"
 #include "views/theme/SalaryTheme.h"
 
+#include <QVector>
 #include <QWidget>
 
 class QTableWidget;
 
 namespace salaryreport::views {
+
+class PaginationBar;
 
 class SalaryBatchListPanel : public QWidget {
     Q_OBJECT
@@ -34,7 +38,9 @@ private:
     QString branchName_;
     QString accountId_;
     ThemeMode mode_{ThemeMode::Dark};
+    QVector<modules::salary::InvoiceSalaryRecord> batches_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views

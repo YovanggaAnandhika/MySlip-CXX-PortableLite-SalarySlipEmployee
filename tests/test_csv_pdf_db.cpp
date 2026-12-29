@@ -7,6 +7,7 @@
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryCsvParser.h"
 #include "modules/salary/SalaryRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 
 #include <QFile>
@@ -242,6 +243,19 @@ private slots:
             QVERIFY2(tbl->columnWidth(c) >= textW + 24,
                      qPrintable(u"Col %1 too narrow: %2 vs text %3"_s.arg(c).arg(tbl->columnWidth(c)).arg(textW)));
         }
+    }
+
+    void testPaginationBarPaging() {
+        views::PaginationBar pg;
+        QCOMPARE(pg.currentPage(), 1);
+        QCOMPARE(pg.pageSize(), 20);
+
+        const auto r1 = views::ui_utils::computePageRange(&pg, 45);
+        QCOMPARE(r1.offset, 0);
+        QCOMPARE(r1.end, 20);
+
+        auto* nextBtn = pg.findChild<QPushButton*>(u"PaginationNavButton"_s);
+        QVERIFY(nextBtn != nullptr);
     }
 };
 
