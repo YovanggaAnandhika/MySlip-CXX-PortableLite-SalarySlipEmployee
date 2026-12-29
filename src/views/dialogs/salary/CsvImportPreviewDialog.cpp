@@ -24,7 +24,7 @@ namespace salaryreport::views {
 
 CsvImportPreviewDialog::CsvImportPreviewDialog(const QString& corpId, const QString& branchId,
                                                const QString& csvFilePath, ThemeMode mode, QWidget* parent)
-    : FramelessModalDialog(u"Preview Import CSV Gaji Bulanan"_s, mode, parent),
+    : FramelessModalDialog(u"Preview Import Excel Gaji Bulanan"_s, mode, parent),
       corpId_(corpId),
       branchId_(branchId),
       csvFilePath_(csvFilePath),

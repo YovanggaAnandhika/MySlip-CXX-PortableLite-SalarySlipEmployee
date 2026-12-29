@@ -127,14 +127,61 @@ CsvParseResult SalaryCsvParser::parseFile(const QString& filePath, const QString
     }
 
     master::MasterConfigRepository masterRepo;
-    const auto mappings = masterRepo.listCsvMappings(corpId, branchId, profileName);
-    const auto components = masterRepo.listSalaryComponents(corpId, branchId);
-    const auto taxes = masterRepo.listTaxConfigs(corpId, branchId);
+    auto mappings = masterRepo.listCsvMappings(corpId, branchId, profileName);
+    if (mappings.isEmpty() && !corpId.isEmpty()) mappings = masterRepo.listCsvMappings(corpId, QString(), profileName);
+    if (mappings.isEmpty()) mappings = masterRepo.listCsvMappings(QString(), QString(), profileName);
+
+    auto components = masterRepo.listSalaryComponents(corpId, branchId);
+    if (components.isEmpty() && !corpId.isEmpty()) components = masterRepo.listSalaryComponents(corpId, QString());
+    if (components.isEmpty()) components = masterRepo.listSalaryComponents(QString(), QString());
+
+    auto taxes = masterRepo.listTaxConfigs(corpId, branchId);
+    if (taxes.isEmpty() && !corpId.isEmpty()) taxes = masterRepo.listTaxConfigs(corpId, QString());
+    if (taxes.isEmpty()) taxes = masterRepo.listTaxConfigs(QString(), QString());
 
     QHash<QString, master::CsvColumnMappingRecord> mapByHeader;
     for (const auto& m : mappings) {
         if (m.isActive) {
             mapByHeader.insert(m.excelColumnHeader.trimmed().toLower(), m);
+        }
+    }
+    if (mapByHeader.isEmpty()) {
+        const struct {
+            const char* hdr;
+            const char* type;
+            const char* key;
+        } defaults[] = {
+            {"no", "IDENTITY", "row_no"},
+            {"id", "IDENTITY", "employee_code"},
+            {"nama", "IDENTITY", "employee_name"},
+            {"divisi", "IDENTITY", "division_name"},
+            {"email", "IDENTITY", "employee_email"},
+            {"tgl lahir", "IDENTITY", "birth_date"},
+            {"hadir", "IDENTITY", "attendance_days"},
+            {"gp", "COMPONENT", "GP"},
+            {"jabatan", "COMPONENT", "JABATAN"},
+            {"kendaraan", "COMPONENT", "KENDARAAN"},
+            {"lain2", "COMPONENT", "LAIN2"},
+            {"uang lembur", "COMPONENT", "LEMBUR"},
+            {"tunjangan kehadiran", "COMPONENT", "KEHADIRAN"},
+            {"thr", "COMPONENT", "THR"},
+            {"bonus", "COMPONENT", "BONUS"},
+            {"mkn/trans", "COMPONENT", "MAKAN_TRANS"},
+            {"denda", "COMPONENT", "DENDA"},
+            {"bpjstk", "TAX", "BPJSTK"},
+            {"bpjs kesehatan", "TAX", "BPJS_KES"},
+            {"pph 21", "TAX", "PPH21"},
+            {"ppn", "TAX", "PPN"},
+            {"total", "SUMMARY", "gross_total"},
+            {"take home", "SUMMARY", "take_home_pay"},
+        };
+        for (const auto& d : defaults) {
+            master::CsvColumnMappingRecord m;
+            m.excelColumnHeader = QString::fromLatin1(d.hdr);
+            m.targetType = QString::fromLatin1(d.type);
+            m.targetKey = QString::fromLatin1(d.key);
+            m.isActive = true;
+            mapByHeader.insert(m.excelColumnHeader, m);
         }
     }
 
