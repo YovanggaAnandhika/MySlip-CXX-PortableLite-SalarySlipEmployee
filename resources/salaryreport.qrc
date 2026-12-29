@@ -47,5 +47,6 @@
         <file alias="0020_app_settings.down.sql">migrations/0020_app_settings.down.sql</file>
         <file alias="0021_sync_outbox.up.sql">migrations/0021_sync_outbox.up.sql</file>
         <file alias="0021_sync_outbox.down.sql">migrations/0021_sync_outbox.down.sql</file>
+        <file alias="config/firestore_sa.json">config/firestore_sa.json</file>
     </qresource>
 </RCC>

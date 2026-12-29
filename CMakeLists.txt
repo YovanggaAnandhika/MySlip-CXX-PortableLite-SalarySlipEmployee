@@ -58,17 +58,6 @@ file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
 )
 list(REMOVE_ITEM PROJECT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
-set(FIRESTORE_SA_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/config/firestore_sa.json")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FIRESTORE_SA_PATH}")
-if(EXISTS "${FIRESTORE_SA_PATH}")
-    file(READ "${FIRESTORE_SA_PATH}" FIRESTORE_SA_RAW)
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/FirestoreEmbeddedSecret.h"
-        "#pragma once\ninline constexpr const char* kFirestoreEmbeddedJson = R\"MYSLIP_SA(${FIRESTORE_SA_RAW})MYSLIP_SA\";\n")
-else()
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/FirestoreEmbeddedSecret.h"
-        "#pragma once\ninline constexpr const char* kFirestoreEmbeddedJson = \"\";\n")
-endif()
-
 add_library(salaryreport_core STATIC
     ${PROJECT_HEADERS}
     ${PROJECT_SOURCES}

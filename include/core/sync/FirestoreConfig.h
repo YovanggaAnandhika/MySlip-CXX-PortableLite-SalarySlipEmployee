@@ -1,7 +1,5 @@
 #pragma once
 
-#include "FirestoreEmbeddedSecret.h"
-
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,16 +21,6 @@ struct FirestoreServiceAccount {
 
 class FirestoreConfig {
 public:
-    // Paste Firebase Admin SDK JSON di sini untuk hardcode produksi (atau taruh di :/config/firestore_sa.json).
-    static inline const char* kEmbeddedServiceAccountJson = R"JSON(
-{
-  "project_id": "",
-  "private_key": "",
-  "client_email": "",
-  "token_uri": "https://oauth2.googleapis.com/token"
-}
-)JSON";
-
     static FirestoreServiceAccount fromJson(const QByteArray& rawJson) {
         FirestoreServiceAccount sa;
         const auto doc = QJsonDocument::fromJson(rawJson);
@@ -47,16 +35,11 @@ public:
     }
 
     static FirestoreServiceAccount loadEmbedded() {
-        if (kFirestoreEmbeddedJson && kFirestoreEmbeddedJson[0] != '\0') {
-            auto sa = fromJson(QByteArray(kFirestoreEmbeddedJson));
-            if (sa.isConfigured()) return sa;
-        }
         QFile resFile(QStringLiteral(":/config/firestore_sa.json"));
         if (resFile.exists() && resFile.open(QIODevice::ReadOnly)) {
-            auto sa = fromJson(resFile.readAll());
-            if (sa.isConfigured()) return sa;
+            return fromJson(resFile.readAll());
         }
-        return fromJson(QByteArray(kEmbeddedServiceAccountJson));
+        return {};
     }
 };
 
