@@ -11,6 +11,33 @@ namespace salaryreport::database::seeders::organization {
 DbResult OrganizationSeeder::seedBase(OrgSeedIds& outIds) {
     auto& db = DatabaseManager::instance();
 
+    // Reuse any existing corporation/branch, or create a minimal neutral root for FK integrity
+    db.query(u"SELECT id FROM corporations LIMIT 1;"_s, {},
+             [&](sqlite3_stmt* s) { outIds.corpId = DatabaseManager::colText(s, 0); });
+    if (outIds.corpId.isEmpty()) {
+        outIds.corpId = core::PasswordHasher::generateUuid();
+        auto r = db.execPrepared(
+            u"INSERT INTO corporations(id, code, name) VALUES(?, 'DEFAULT', 'Default');"_s,
+            {outIds.corpId});
+        if (!r.ok) return r;
+    }
+
+    db.query(u"SELECT id FROM branches WHERE corporation_id=? LIMIT 1;"_s, {outIds.corpId},
+             [&](sqlite3_stmt* s) { outIds.branchId = DatabaseManager::colText(s, 0); });
+    if (outIds.branchId.isEmpty()) {
+        outIds.branchId = core::PasswordHasher::generateUuid();
+        auto r = db.execPrepared(
+            u"INSERT INTO branches(id, corporation_id, code, name, is_head_office) VALUES(?, ?, 'HO', 'Pusat', 1);"_s,
+            {outIds.branchId, outIds.corpId});
+        if (!r.ok) return r;
+    }
+
+    return {true, {}};
+}
+
+DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
+    auto& db = DatabaseManager::instance();
+
     db.query(u"SELECT id FROM corporations WHERE code='HGS' LIMIT 1;"_s, {},
              [&](sqlite3_stmt* s) { outIds.corpId = DatabaseManager::colText(s, 0); });
     if (outIds.corpId.isEmpty()) {
@@ -32,15 +59,6 @@ DbResult OrganizationSeeder::seedBase(OrgSeedIds& outIds) {
             {outIds.branchId, outIds.corpId});
         if (!r.ok) return r;
     }
-
-    return {true, {}};
-}
-
-DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
-    auto baseRes = seedBase(outIds);
-    if (!baseRes.ok) return baseRes;
-
-    auto& db = DatabaseManager::instance();
 
     // Extra branch + extra corporation
     auto rB2 = db.execPrepared(

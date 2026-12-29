@@ -42,7 +42,7 @@ SeederModeDialog::SeederModeDialog(ThemeMode theme, QWidget* parent) : QDialog(p
 
     auto* titleLbl = new QLabel(u"Pilih Jenis Data Awal"_s, header);
     titleLbl->setStyleSheet(u"font-size: 17px; font-weight: bold; color: %1; border: none;"_s.arg(p.textPrimary.name()));
-    auto* subLbl = new QLabel(u"Gunakan ↑ / ↓ untuk memilih, Enter untuk menjalankan, Esc untuk batal."_s, header);
+    auto* subLbl = new QLabel(u"Gunakan ↑ / ↓ untuk memilih, Enter konfirmasi, Esc batal."_s, header);
     subLbl->setWordWrap(true);
     subLbl->setStyleSheet(u"font-size: 12px; color: %1; border: none;"_s.arg(p.textSecondary.name()));
     hCol->addWidget(titleLbl);
@@ -50,9 +50,9 @@ SeederModeDialog::SeederModeDialog(ThemeMode theme, QWidget* parent) : QDialog(p
 
     options_ = {
         {Mode::Base, u"Data Kosong (Base)"_s,
-         u"Akun admin (admin/admin123), role, permissions, perusahaan & cabang utama, komponen gaji, pajak, dan mapping Excel dasar."_s},
+         u"Akun admin (admin/admin123), role, permissions, komponen gaji, pajak, dan mapping Excel dasar."_s},
         {Mode::Demo, u"Full Demo (40 Karyawan & Gaji)"_s,
-         u"Seluruh data base ditambah struktur departemen/divisi/jabatan, 40 akun karyawan lengkap email & tgl lahir, SMTP demo, serta 2 batch gaji (Nov & Des 2026) 80 slip."_s},
+         u"Seluruh data base ditambah perusahaan & cabang, struktur divisi/jabatan, 40 akun karyawan, SMTP demo, serta 2 batch gaji (Nov & Des 2026)."_s},
     };
 
     list_ = new QListWidget(card);

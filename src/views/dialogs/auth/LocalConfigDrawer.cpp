@@ -47,19 +47,24 @@ void LocalConfigDrawer::setupUi() {
 
     // Header
     auto* header = new QWidget(this);
-    header->setFixedHeight(68);
+    header->setObjectName(u"DrawerHeader"_s);
+    header->setAttribute(Qt::WA_StyledBackground, true);
+    header->setFixedHeight(72);
     auto* headRow = new QHBoxLayout(header);
-    headRow->setContentsMargins(20, 14, 16, 8);
-    headRow->setSpacing(10);
+    headRow->setContentsMargins(24, 14, 18, 14);
+    headRow->setSpacing(12);
 
     auto* headText = new QVBoxLayout();
-    headText->setSpacing(2);
+    headText->setContentsMargins(0, 0, 0, 0);
+    headText->setSpacing(3);
     titleLbl_ = new QLabel(u"Konfigurasi Database"_s, header);
     titleLbl_->setStyleSheet(u"font-size: 16px; font-weight: 700;"_s);
-    subLbl_ = new QLabel(u"Informasi lokasi SQLCipher, migrasi fresh & seeder"_s, header);
+    subLbl_ = new QLabel(u"Lokasi database, migrasi, dan seeder"_s, header);
     subLbl_->setObjectName(u"MutedLbl"_s);
+    headText->addStretch(1);
     headText->addWidget(titleLbl_);
     headText->addWidget(subLbl_);
+    headText->addStretch(1);
 
     closeBtn_ = new QPushButton(u"✕"_s, header);
     closeBtn_->setFixedSize(32, 32);
@@ -67,7 +72,7 @@ void LocalConfigDrawer::setupUi() {
     connect(closeBtn_, &QPushButton::clicked, this, &LocalConfigDrawer::closeDrawer);
 
     headRow->addLayout(headText, 1);
-    headRow->addWidget(closeBtn_, 0, Qt::AlignTop);
+    headRow->addWidget(closeBtn_, 0, Qt::AlignVCenter);
     root->addWidget(header);
 
     // Scrollable body (Text-only DB location, no passphrase)
@@ -78,20 +83,21 @@ void LocalConfigDrawer::setupUi() {
     auto* body = new QWidget(scroll);
     body->setObjectName(u"FormBody"_s);
     auto* form = new QVBoxLayout(body);
-    form->setContentsMargins(20, 12, 20, 20);
-    form->setSpacing(10);
+    form->setContentsMargins(24, 20, 24, 20);
+    form->setSpacing(12);
 
-    auto* lblPath = new QLabel(u"LOKASI DATABASE (.DB)"_s, body);
+    auto* lblPath = new QLabel(u"LOKASI DATABASE"_s, body);
     lblPath->setObjectName(u"FormFieldLabel"_s);
     form->addWidget(lblPath);
 
     dbPathValueLbl_ = new QLabel(body);
     dbPathValueLbl_->setWordWrap(true);
     dbPathValueLbl_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    dbPathValueLbl_->setStyleSheet(u"font-size: 12.5px; font-weight: 600; padding: 6px 0px;"_s);
+    dbPathValueLbl_->setStyleSheet(u"font-size: 13px; font-weight: 600;"_s);
     form->addWidget(dbPathValueLbl_);
 
-    auto* noteLbl = new QLabel(u"Passphrase terkunci (one-way) sejak setup awal."_s, body);
+    auto* noteLbl = new QLabel(
+        u"Password database hanya diatur saat setup awal dan tidak ditampilkan ulang."_s, body);
     noteLbl->setObjectName(u"MutedLbl"_s);
     noteLbl->setWordWrap(true);
     form->addWidget(noteLbl);
