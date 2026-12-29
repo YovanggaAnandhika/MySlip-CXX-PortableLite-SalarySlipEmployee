@@ -8,6 +8,10 @@
 
 class QTableWidget;
 
+namespace salaryreport::views {
+class PaginationBar;
+}
+
 namespace salaryreport::views::master {
 
 class SalaryComponentListTab : public ISubTabPage {
@@ -28,6 +32,7 @@ private:
     ThemeMode mode_;
     QVector<modules::master::SalaryComponentRecord> items_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views::master

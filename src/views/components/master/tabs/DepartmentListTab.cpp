@@ -30,7 +30,8 @@ DepartmentListTab::DepartmentListTab(const QString& corpId, const QString& branc
                 modules::organization::OrganizationRepository().deleteDepartment(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString DepartmentListTab::addTooltip() const {
@@ -49,7 +50,9 @@ void DepartmentListTab::setTenantContext(const QString& corpId, const QString& b
 void DepartmentListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listDepartments(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& d : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& d = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(d.code));

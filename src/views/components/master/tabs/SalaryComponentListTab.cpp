@@ -34,7 +34,8 @@ SalaryComponentListTab::SalaryComponentListTab(const QString& corpId, const QStr
                 modules::master::MasterConfigRepository().deleteSalaryComponent(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString SalaryComponentListTab::addTooltip() const {
@@ -53,7 +54,9 @@ void SalaryComponentListTab::setTenantContext(const QString& corpId, const QStri
 void SalaryComponentListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listSalaryComponents(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& c : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& c = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(c.code));

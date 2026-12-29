@@ -8,6 +8,10 @@
 
 class QTableWidget;
 
+namespace salaryreport::views {
+class PaginationBar;
+}
+
 namespace salaryreport::views::master {
 
 class BranchListTab : public ISubTabPage {
@@ -26,6 +30,7 @@ private:
     ThemeMode mode_;
     QVector<modules::organization::BranchRecord> items_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views::master

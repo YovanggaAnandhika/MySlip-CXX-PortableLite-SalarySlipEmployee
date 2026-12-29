@@ -33,7 +33,8 @@ TaxConfigListTab::TaxConfigListTab(const QString& corpId, const QString& branchI
                 modules::master::MasterConfigRepository().deleteTaxConfig(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString TaxConfigListTab::addTooltip() const {
@@ -52,7 +53,9 @@ void TaxConfigListTab::setTenantContext(const QString& corpId, const QString& br
 void TaxConfigListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listTaxConfigs(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& t : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& t = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(t.code));

@@ -31,7 +31,8 @@ JobTitleListTab::JobTitleListTab(const QString& corpId, const QString& branchId,
                 modules::organization::OrganizationRepository().deleteJobTitle(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString JobTitleListTab::addTooltip() const {
@@ -50,7 +51,9 @@ void JobTitleListTab::setTenantContext(const QString& corpId, const QString& bra
 void JobTitleListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listJobTitles(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& j : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& j = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(j.code));

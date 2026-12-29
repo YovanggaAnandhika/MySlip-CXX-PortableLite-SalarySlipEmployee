@@ -31,7 +31,8 @@ DivisionListTab::DivisionListTab(const QString& corpId, const QString& branchId,
                 modules::organization::OrganizationRepository().deleteDivision(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString DivisionListTab::addTooltip() const {
@@ -50,7 +51,9 @@ void DivisionListTab::setTenantContext(const QString& corpId, const QString& bra
 void DivisionListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listDivisions(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& v : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& v = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(v.code));

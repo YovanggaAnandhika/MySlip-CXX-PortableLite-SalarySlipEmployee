@@ -31,7 +31,8 @@ BranchListTab::BranchListTab(const QString& corpId, ThemeMode mode, QWidget* par
                 modules::organization::OrganizationRepository().deleteBranch(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString BranchListTab::addTooltip() const {
@@ -49,7 +50,9 @@ void BranchListTab::setTenantContext(const QString& corpId, const QString&) {
 void BranchListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listBranches(corpId_);
     table_->setRowCount(0);
-    for (const auto& b : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& b = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(b.code));

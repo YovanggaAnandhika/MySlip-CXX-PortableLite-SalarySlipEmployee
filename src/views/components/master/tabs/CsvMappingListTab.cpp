@@ -34,7 +34,8 @@ CsvMappingListTab::CsvMappingListTab(const QString& corpId, const QString& branc
                 modules::master::MasterConfigRepository().deleteCsvMapping(items_[r].id);
                 refreshData();
             }
-        });
+        },
+        &pagination_);
 }
 
 QString CsvMappingListTab::addTooltip() const {
@@ -53,7 +54,9 @@ void CsvMappingListTab::setTenantContext(const QString& corpId, const QString& b
 void CsvMappingListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listCsvMappings(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& m : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& m = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(m.profileName));
