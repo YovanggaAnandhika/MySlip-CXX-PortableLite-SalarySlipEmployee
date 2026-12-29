@@ -187,6 +187,11 @@ private slots:
         QCOMPARE(list->count(), 2);
         QVERIFY(list->item(0)->flags() & Qt::ItemIsEnabled); // Latest migration enabled
         QVERIFY(list->item(1)->flags() & Qt::ItemIsEnabled); // Migrate Fresh enabled
+
+        views::SuperAdminSeedDialog credDlg(views::ThemeMode::Light);
+        QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminUserEdit")) != nullptr);
+        QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminPassEdit")) != nullptr);
+        QVERIFY(credDlg.findChild<QLineEdit*>(QStringLiteral("SeedAdminConfirmEdit")) != nullptr);
     }
 };
 

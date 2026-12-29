@@ -65,20 +65,24 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
     return {true, {}};
 }
 
-DbResult AuthSeeder::seedBase(const QString& corpId, const QString& branchId, QString& outAdminAccountId) {
+DbResult AuthSeeder::seedBase(const QString& corpId, const QString& branchId, QString& outAdminAccountId,
+                              const QString& adminUsername, const QString& adminPassword) {
     auto r = seed(corpId, branchId);
     if (!r.ok) return r;
 
+    const QString safeUser = adminUsername.trimmed().isEmpty() ? u"admin"_s : adminUsername.trimmed();
+    const QString safePass = adminPassword.isEmpty() ? u"admin123"_s : adminPassword;
+    const QString hash = core::PasswordHasher::hashPassword(safePass);
+
     auto& db = DatabaseManager::instance();
-    db.query(u"SELECT id FROM accounts WHERE username='admin' LIMIT 1;"_s, {},
+    db.query(u"SELECT id FROM accounts WHERE employee_code='ADMIN-001' OR username=? LIMIT 1;"_s, {safeUser},
              [&](sqlite3_stmt* s) { outAdminAccountId = DatabaseManager::colText(s, 0); });
     if (outAdminAccountId.isEmpty()) {
         outAdminAccountId = core::PasswordHasher::generateUuid();
-        const QString hash = core::PasswordHasher::hashPassword(u"admin123"_s);
         auto ra = db.execPrepared(
             u"INSERT INTO accounts(id, corporation_id, branch_id, employee_code, username, full_name, email, birth_date, password_hash) "
-            "VALUES(?, ?, ?, 'ADMIN-001', 'admin', 'Administrator HRD', 'hrd@hgs.co.id', '1990-01-01', ?);"_s,
-            {outAdminAccountId, corpId, branchId, hash});
+            "VALUES(?, ?, ?, 'ADMIN-001', ?, 'Administrator HRD', 'hrd@hgs.co.id', '1990-01-01', ?);"_s,
+            {outAdminAccountId, corpId, branchId, safeUser, hash});
         if (!ra.ok) return ra;
 
         QString roleId;
@@ -91,12 +95,18 @@ DbResult AuthSeeder::seedBase(const QString& corpId, const QString& branchId, QS
                 {outAdminAccountId, roleId, corpId, branchId});
             if (!rar.ok) return rar;
         }
+    } else {
+        auto ru = db.execPrepared(
+            u"UPDATE accounts SET username=?, password_hash=?, updated_at=datetime('now') WHERE id=?;"_s,
+            {safeUser, hash, outAdminAccountId});
+        if (!ru.ok) return ru;
     }
     return {true, {}};
 }
 
-DbResult AuthSeeder::seedDemo(const organization::OrgSeedIds& org, QString& outAdminAccountId) {
-    auto baseRes = seedBase(org.corpId, org.branchId, outAdminAccountId);
+DbResult AuthSeeder::seedDemo(const organization::OrgSeedIds& org, QString& outAdminAccountId,
+                              const QString& adminUsername, const QString& adminPassword) {
+    auto baseRes = seedBase(org.corpId, org.branchId, outAdminAccountId, adminUsername, adminPassword);
     if (!baseRes.ok) return baseRes;
 
     auto& db = DatabaseManager::instance();

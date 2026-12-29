@@ -167,9 +167,14 @@ void LocalConfigDrawer::setupUi() {
             statusLbl_->setText(u"Database belum terbuka."_s);
             return;
         }
+        SuperAdminSeedDialog credDlg(theme_, this);
+        if (credDlg.exec() != QDialog::Accepted) return;
+
         const bool isDemo = (dlg.selectedMode() == SeederModeDialog::Mode::Demo);
-        const auto sr = isDemo ? database::seeders::SeederRunner::seedDemo()
-                               : database::seeders::SeederRunner::seedBase();
+        const QString adminUser = credDlg.username();
+        const QString adminPass = credDlg.password();
+        const auto sr = isDemo ? database::seeders::SeederRunner::seedDemo(adminUser, adminPass)
+                               : database::seeders::SeederRunner::seedBase(adminUser, adminPass);
         if (!sr.ok) {
             statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
             statusLbl_->setText(sr.error);
@@ -178,8 +183,9 @@ void LocalConfigDrawer::setupUi() {
         updateSeederVisibility();
         statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
         const QString msg = isDemo
-                                ? u"Full Demo Seeder selesai! 40 karyawan, 2 batch gaji (80 slip), & SMTP demo terisi.\nLogin: admin / admin123"_s
-                                : u"Base Seeder selesai!\nLogin: admin / admin123"_s;
+                                ? u"Full Demo Seeder selesai! 40 karyawan, 2 batch gaji (80 slip), & SMTP demo terisi.\nLogin: %1"_s
+                                      .arg(adminUser)
+                                : u"Base Seeder selesai!\nLogin: %1"_s.arg(adminUser);
         statusLbl_->setText(isDemo ? u"Seeder Full Demo selesai (40 karyawan)."_s : u"Seeder Base selesai."_s);
         FramelessModalDialog::notice(u"Seeder Berhasil"_s, msg, theme_, this);
         emit databaseReady();

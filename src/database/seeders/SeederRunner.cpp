@@ -21,13 +21,13 @@ DbResult SeederRunner::seedDefaults(const QString& corpId, const QString& branch
     return master::MasterPayrollSeeder::seed(corpId, branchId);
 }
 
-DbResult SeederRunner::seedBase() {
+DbResult SeederRunner::seedBase(const QString& adminUsername, const QString& adminPassword) {
     organization::OrgSeedIds org;
     auto rOrg = organization::OrganizationSeeder::seedBase(org);
     if (!rOrg.ok) return rOrg;
 
     QString adminId;
-    auto rAuth = auth::AuthSeeder::seedBase(org.corpId, org.branchId, adminId);
+    auto rAuth = auth::AuthSeeder::seedBase(org.corpId, org.branchId, adminId, adminUsername, adminPassword);
     if (!rAuth.ok) return rAuth;
 
     QVector<QPair<QString, QString>> allBranches;
@@ -44,13 +44,13 @@ DbResult SeederRunner::seedBase() {
         {});
 }
 
-DbResult SeederRunner::seedDemo() {
+DbResult SeederRunner::seedDemo(const QString& adminUsername, const QString& adminPassword) {
     organization::OrgSeedIds org;
     auto rOrg = organization::OrganizationSeeder::seedDemo(org);
     if (!rOrg.ok) return rOrg;
 
     QString adminId;
-    auto rAuth = auth::AuthSeeder::seedDemo(org, adminId);
+    auto rAuth = auth::AuthSeeder::seedDemo(org, adminId, adminUsername, adminPassword);
     if (!rAuth.ok) return rAuth;
 
     QVector<QPair<QString, QString>> allBranches;
