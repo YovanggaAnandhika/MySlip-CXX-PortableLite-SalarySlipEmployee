@@ -21,6 +21,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QListView>
 #include <QLocale>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -217,16 +218,25 @@ SalaryExcelImportTab::SalaryExcelImportTab(const QString& corpId, const QString&
     ctrlRow->setSpacing(12);
 
     monthCombo_ = new QComboBox(ctrlBar);
+    auto* monthView = new QListView(monthCombo_);
+    monthView->setUniformItemSizes(true);
+    monthCombo_->setView(monthView);
+    monthCombo_->setMaxVisibleItems(8);
+    monthCombo_->setMinimumWidth(148);
     for (int m = 1; m <= 12; ++m) {
         monthCombo_->addItem(modules::salary::SalaryService::monthNameId(m), m);
     }
     monthCombo_->setCurrentIndex(QDate::currentDate().month() - 1);
 
     yearSpin_ = new QSpinBox(ctrlBar);
+    yearSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    yearSpin_->setFixedWidth(96);
     yearSpin_->setRange(2000, 2100);
     yearSpin_->setValue(QDate::currentDate().year());
 
     ppnSpin_ = new QDoubleSpinBox(ctrlBar);
+    ppnSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    ppnSpin_->setFixedWidth(116);
     ppnSpin_->setLocale(QLocale(QLocale::Indonesian, QLocale::Indonesia));
     ppnSpin_->setGroupSeparatorShown(true);
     ppnSpin_->setRange(0.0, 100.0);

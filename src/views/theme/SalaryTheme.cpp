@@ -110,7 +110,7 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
         QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: __TEXT_SECONDARY__; }
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 2px solid __ACCENT__; }
         QLineEdit:read-only { background-color: __BG_SECONDARY__; color: __TEXT_SECONDARY__; }
-        QComboBox { combobox-popup: 0; padding: 4px 32px 4px 12px; min-height: 24px; }
+        QComboBox { combobox-popup: 0; padding: 5px 32px 5px 12px; min-height: 26px; }
         QComboBox::drop-down {
             subcontrol-origin: padding;
             subcontrol-position: top right;
@@ -134,13 +134,20 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
             selection-color: __TEXT_PRIMARY__;
         }
         QComboBox QAbstractItemView::item, QListView::item {
-            min-height: 30px;
-            padding: 6px 12px;
-            border-radius: 6px;
+            min-height: 24px;
+            padding: 4px 10px;
+            border-radius: 5px;
         }
         QComboBox QAbstractItemView::item:selected, QListView::item:selected {
             background-color: __SELECTION_BG__;
             color: __TEXT_PRIMARY__;
+        }
+        QSpinBox::up-button, QDoubleSpinBox::up-button,
+        QSpinBox::down-button, QDoubleSpinBox::down-button {
+            width: 0px;
+            height: 0px;
+            border: none;
+            background: transparent;
         }
         QAbstractSpinBox QLineEdit { border: none; background: transparent; padding: 0px; min-height: 0px; }
 
