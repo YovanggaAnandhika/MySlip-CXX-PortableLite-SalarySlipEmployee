@@ -114,7 +114,24 @@ void LocalConfigDrawer::setupUi() {
     connect(migrateBtn_, &QPushButton::clicked, this, [this]() {
         MigrateModeDialog dlg(theme_, this);
         if (dlg.exec() != QDialog::Accepted) return;
-        if (dlg.selectedMode() != MigrateModeDialog::Mode::ResetAll) return;
+
+        if (dlg.selectedMode() == MigrateModeDialog::Mode::Latest) {
+            if (!database::DatabaseManager::instance().isOpen()) {
+                statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
+                statusLbl_->setText(u"Database belum terbuka."_s);
+                return;
+            }
+            const auto mr = database::MigrationRunner::runMigrations();
+            if (!mr.ok) {
+                statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
+                statusLbl_->setText(mr.error);
+                return;
+            }
+            statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
+            statusLbl_->setText(u"Migrasi terbaru selesai dijalankan dengan aman."_s);
+            emit databaseReady();
+            return;
+        }
 
         const bool ok = FramelessModalDialog::confirm(
             u"Peringatan Migrate Fresh"_s,

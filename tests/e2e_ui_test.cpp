@@ -19,6 +19,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -152,6 +153,10 @@ private slots:
         QVERIFY(database::LocalDbConfig::defaultDbPath().endsWith(u"myslip.db"_s));
 
         views::InitialSetupPage setupPage;
+        auto* stepStack = setupPage.findChild<QStackedWidget*>();
+        QVERIFY(stepStack != nullptr);
+        QCOMPARE(stepStack->count(), 2); // Step 1: DB Path, Step 2: Passphrase
+        QCOMPARE(stepStack->currentIndex(), 0);
         auto edits = setupPage.findChildren<QLineEdit*>();
         QCOMPARE(edits.size(), 3); // DB path, passphrase, confirm passphrase
 
@@ -162,8 +167,8 @@ private slots:
         auto* list = migDlg.findChild<QListWidget*>();
         QVERIFY(list != nullptr);
         QCOMPARE(list->count(), 2);
-        QVERIFY(!(list->item(0)->flags() & Qt::ItemIsEnabled)); // Latest migration disabled
-        QVERIFY(list->item(1)->flags() & Qt::ItemIsEnabled);    // Migrate Fresh enabled
+        QVERIFY(list->item(0)->flags() & Qt::ItemIsEnabled); // Latest migration enabled
+        QVERIFY(list->item(1)->flags() & Qt::ItemIsEnabled); // Migrate Fresh enabled
     }
 };
 

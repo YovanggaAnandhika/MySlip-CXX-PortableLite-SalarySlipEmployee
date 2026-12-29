@@ -201,8 +201,8 @@ MigrateModeDialog::MigrateModeDialog(ThemeMode theme, QWidget* parent) : QDialog
     hCol->addWidget(subLbl);
 
     options_ = {
-        {Mode::Latest, u"Migrasi Terbaru (Auto-Migrasi Aktif)"_s,
-         u"Nonaktif: seluruh migrasi skema dijalankan otomatis saat setup awal."_s},
+        {Mode::Latest, u"Migrasi Terbaru (.up.sql)"_s,
+         u"Menerapkan migrasi skema baru secara aman tanpa menghapus data yang sudah ada."_s},
         {Mode::ResetAll, u"Migrate Fresh (Hapus DB & Setup Ulang)"_s,
          u"Menghapus seluruh file database secara bersih dan kembali ke halaman Setup Awal."_s},
     };
@@ -219,11 +219,7 @@ MigrateModeDialog::MigrateModeDialog(ThemeMode theme, QWidget* parent) : QDialog
     constexpr int kCardHeight = 84;
     for (int idx = 0; idx < options_.size(); ++idx) {
         const auto& opt = options_[idx];
-        const bool isDisabled = (opt.mode == Mode::Latest);
         auto* item = new QListWidgetItem(list_);
-        if (isDisabled) {
-            item->setFlags(item->flags() & ~Qt::ItemIsEnabled & ~Qt::ItemIsSelectable);
-        }
         auto* rowCard = new QFrame(list_);
         rowCard->setObjectName(u"MigrateListCard"_s);
         auto* col = new QVBoxLayout(rowCard);
@@ -232,7 +228,7 @@ MigrateModeDialog::MigrateModeDialog(ThemeMode theme, QWidget* parent) : QDialog
 
         auto* t = new QLabel(opt.title, rowCard);
         t->setStyleSheet(u"font-size: 14px; font-weight: 700; color: %1; border: none; background: transparent;"_s.arg(
-            isDisabled ? p.textSecondary.name() : p.textPrimary.name()));
+            p.textPrimary.name()));
         auto* d = new QLabel(opt.description, rowCard);
         d->setWordWrap(true);
         d->setStyleSheet(u"font-size: 11.5px; color: %1; border: none; background: transparent;"_s.arg(
@@ -246,18 +242,16 @@ MigrateModeDialog::MigrateModeDialog(ThemeMode theme, QWidget* parent) : QDialog
     }
 
     list_->setFixedHeight(kCardHeight * options_.size());
-    selectedMode_ = Mode::ResetAll;
-    list_->setCurrentRow(1);
+    selectedMode_ = Mode::Latest;
+    list_->setCurrentRow(0);
 
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row >= 0 && row < options_.size() && options_[row].mode != Mode::Latest) {
+        if (row >= 0 && row < options_.size()) {
             selectedMode_ = options_[row].mode;
             updateCardVisuals();
         }
     });
-    connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* it) {
-        if (it && (it->flags() & Qt::ItemIsEnabled)) acceptSelection();
-    });
+    connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { acceptSelection(); });
 
     runBtn_ = new QPushButton(u"JALANKAN MIGRASI"_s, card);
     runBtn_->setCursor(Qt::PointingHandCursor);
@@ -281,21 +275,18 @@ void MigrateModeDialog::updateCardVisuals() {
     for (int i = 0; i < list_->count(); ++i) {
         QWidget* w = list_->itemWidget(list_->item(i));
         if (!w) continue;
-        const bool disabled = (options_[i].mode == Mode::Latest);
-        const bool active = (!disabled && i == activeRow);
+        const bool active = (i == activeRow);
         w->setStyleSheet(u"QFrame#MigrateListCard { background-color: %1; border: none; border-radius: 0px; "
                          "border-bottom: 1px solid %2; border-left: %3px solid %4; }"_s
-                             .arg(disabled ? p.bgPrimary.name() : (active ? p.surfaceHover.name() : p.surface.name()),
-                                  p.border.name())
+                             .arg(active ? p.surfaceHover.name() : p.surface.name(), p.border.name())
                              .arg(active ? 4 : 0)
                              .arg(p.accent.name()));
-        w->setEnabled(!disabled);
     }
 }
 
 void MigrateModeDialog::acceptSelection() {
     const int row = list_->currentRow();
-    if (row >= 0 && row < options_.size() && options_[row].mode != Mode::Latest) {
+    if (row >= 0 && row < options_.size()) {
         selectedMode_ = options_[row].mode;
         accept();
     }
