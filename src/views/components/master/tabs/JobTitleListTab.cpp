@@ -69,7 +69,7 @@ void JobTitleListTab::openForm(const modules::organization::JobTitleRecord* exis
     const QString key = isEdit ? u"job:edit:%1"_s.arg(existing->id) : u"job:new"_s;
     const QString title = isEdit ? u"Edit Jabatan: %1"_s.arg(existing->code) : u"Tambah Jabatan"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Kelola master jabatan (accounts_job_titles)"_s, u"SIMPAN JABATAN"_s);
+    auto f = createFormTabScaffold(host, title, u"Data master jabatan"_s, u"SIMPAN JABATAN"_s);
 
     auto* divSuggest = new RelationSuggestInput(u"Cari & pilih divisi..."_s, f.body);
     QVector<SuggestOption> divOpts;

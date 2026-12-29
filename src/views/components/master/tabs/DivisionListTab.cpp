@@ -69,7 +69,7 @@ void DivisionListTab::openForm(const modules::organization::DivisionRecord* exis
     const QString key = isEdit ? u"div:edit:%1"_s.arg(existing->id) : u"div:new"_s;
     const QString title = isEdit ? u"Edit Divisi: %1"_s.arg(existing->code) : u"Tambah Divisi"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Kelola master divisi (accounts_divisions)"_s, u"SIMPAN DIVISI"_s);
+    auto f = createFormTabScaffold(host, title, u"Data master divisi"_s, u"SIMPAN DIVISI"_s);
 
     auto* deptSuggest = new RelationSuggestInput(u"Cari & pilih departemen..."_s, f.body);
     QVector<SuggestOption> deptOpts;

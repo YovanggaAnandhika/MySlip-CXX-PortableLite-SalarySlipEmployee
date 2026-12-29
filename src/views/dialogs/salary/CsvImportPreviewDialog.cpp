@@ -52,7 +52,7 @@ CsvImportPreviewDialog::CsvImportPreviewDialog(const QString& corpId, const QStr
 
     ctrlRow->addWidget(makeFieldBlock(u"Bulan Periode"_s, monthCombo_, bodyWidget(), true));
     ctrlRow->addWidget(makeFieldBlock(u"Tahun"_s, yearSpin_, bodyWidget(), true));
-    ctrlRow->addWidget(makeFieldBlock(u"PPN Opsional (%)"_s, ppnSpin_, bodyWidget()));
+    ctrlRow->addWidget(makeFieldBlock(u"PPN %"_s, ppnSpin_, bodyWidget()));
     ctrlRow->addWidget(reparseBtn, 0, Qt::AlignBottom);
     ctrlRow->addStretch(1);
     bodyLayout()->addLayout(ctrlRow);
@@ -61,7 +61,7 @@ CsvImportPreviewDialog::CsvImportPreviewDialog(const QString& corpId, const QStr
     summaryLbl_->setWordWrap(true);
     bodyLayout()->addWidget(summaryLbl_);
 
-    table_ = createCleanTable({u"No"_s, u"ID"_s, u"Nama"_s, u"Divisi"_s, u"Email (Match)"_s,
+    table_ = createCleanTable({u"No"_s, u"ID"_s, u"Nama"_s, u"Divisi"_s, u"Email"_s,
                                u"Tgl Lahir"_s, u"Total Bruto"_s, u"Potongan & Pajak"_s, u"Take Home"_s},
                               2, bodyWidget());
     pagination_ = new PaginationBar(bodyWidget());

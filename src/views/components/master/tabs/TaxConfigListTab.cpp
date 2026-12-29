@@ -21,7 +21,7 @@ namespace salaryreport::views::master {
 TaxConfigListTab::TaxConfigListTab(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Pajak / Iuran"_s, u"Tipe"_s, u"Tarif (%)"_s, u"Potong THP?"_s, u"Aktif Default?"_s},
+        this, {u"Kode"_s, u"Nama Pajak / Iuran"_s, u"Tipe"_s, u"Tarif %"_s, u"Potong THP?"_s, u"Aktif Default?"_s},
         1, [this]() { refreshData(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -73,7 +73,7 @@ void TaxConfigListTab::openForm(const modules::master::TaxConfigRecord* existing
     const QString key = isEdit ? u"tax:edit:%1"_s.arg(existing->id) : u"tax:new"_s;
     const QString title = isEdit ? u"Edit Pajak: %1"_s.arg(existing->code) : u"Tambah Pajak"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Aturan PPh 21, PPN, BPJS TK & BPJS Kesehatan (tax_configs)"_s,
+    auto f = createFormTabScaffold(host, title, u"Aturan PPh 21, PPN, BPJS TK & BPJS Kesehatan"_s,
                                    u"SIMPAN KONFIGURASI PAJAK"_s);
 
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
@@ -93,7 +93,7 @@ void TaxConfigListTab::openForm(const modules::master::TaxConfigRecord* existing
     f.grid->addWidget(makeFieldBlock(u"Kode Pajak"_s, codeE, f.body, true), 0, 0);
     f.grid->addWidget(makeFieldBlock(u"Nama Pajak / Iuran"_s, nameE, f.body, true), 0, 1);
     f.grid->addWidget(makeFieldBlock(u"Tipe Perhitungan"_s, typeC, f.body, true), 1, 0);
-    f.grid->addWidget(makeFieldBlock(u"Tarif (%)"_s, rateS, f.body), 1, 1);
+    f.grid->addWidget(makeFieldBlock(u"Tarif %"_s, rateS, f.body), 1, 1);
     f.grid->addWidget(makeToggleBlock(u"Mengurangi Take Home Pay"_s, dedSwitch, f.body), 2, 0);
     f.grid->addWidget(makeToggleBlock(u"Aktif Default saat Import CSV"_s, actSwitch, f.body), 2, 1);
 

@@ -75,8 +75,7 @@ void CsvMappingListTab::openForm(const modules::master::CsvColumnMappingRecord* 
     const QString title =
         isEdit ? u"Edit Kolom: %1"_s.arg(existing->excelColumnHeader) : u"Tambah Mapping Kolom Excel"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Setting nama kolom Excel/CSV (csv_column_mappings)"_s,
-                                   u"SIMPAN MAPPING KOLOM"_s);
+    auto f = createFormTabScaffold(host, title, u"Mapping header kolom Excel & CSV"_s, u"SIMPAN MAPPING KOLOM"_s);
 
     auto* profE = new QLineEdit(isEdit ? existing->profileName : u"Default"_s, f.body);
     auto* hdrE = new QLineEdit(isEdit ? existing->excelColumnHeader : QString(), f.body);

@@ -63,7 +63,7 @@ void CorporationListTab::openForm(const modules::organization::CorporationRecord
     const QString key = isEdit ? u"corp:edit:%1"_s.arg(existing->id) : u"corp:new"_s;
     const QString title = isEdit ? u"Edit Perusahaan: %1"_s.arg(existing->code) : u"Tambah Perusahaan"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Data entitas perusahaan (corporations)"_s, u"SIMPAN PERUSAHAAN"_s);
+    auto f = createFormTabScaffold(host, title, u"Data entitas perusahaan"_s, u"SIMPAN PERUSAHAAN"_s);
 
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
     auto* nameE = new QLineEdit(isEdit ? existing->name : QString(), f.body);

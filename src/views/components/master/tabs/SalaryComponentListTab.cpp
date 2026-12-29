@@ -73,8 +73,7 @@ void SalaryComponentListTab::openForm(const modules::master::SalaryComponentReco
     const QString key = isEdit ? u"comp:edit:%1"_s.arg(existing->id) : u"comp:new"_s;
     const QString title = isEdit ? u"Edit Komponen: %1"_s.arg(existing->code) : u"Tambah Komponen Gaji"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Kelola komponen pendapatan & potongan (salary_components)"_s,
-                                   u"SIMPAN KOMPONEN"_s);
+    auto f = createFormTabScaffold(host, title, u"Komponen pendapatan & potongan gaji"_s, u"SIMPAN KOMPONEN"_s);
 
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
     auto* nameE = new QLineEdit(isEdit ? existing->name : QString(), f.body);
@@ -90,7 +89,7 @@ void SalaryComponentListTab::openForm(const modules::master::SalaryComponentReco
     f.grid->addWidget(makeFieldBlock(u"Nama Komponen"_s, nameE, f.body, true), 0, 1);
     f.grid->addWidget(makeFieldBlock(u"Kategori"_s, catC, f.body, true), 1, 0);
     f.grid->addWidget(makeFieldBlock(u"Urutan Tampil"_s, sortS, f.body), 1, 1);
-    f.grid->addWidget(makeToggleBlock(u"Komponen Kena Pajak (PPh 21)"_s, taxSwitch, f.body), 2, 0);
+    f.grid->addWidget(makeToggleBlock(u"Kena Pajak PPh 21"_s, taxSwitch, f.body), 2, 0);
 
     const QString id = isEdit ? existing->id : QString();
     QPointer<SalaryComponentListTab> self(this);

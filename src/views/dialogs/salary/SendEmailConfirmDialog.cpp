@@ -18,11 +18,11 @@ SendEmailConfirmDialog::SendEmailConfirmDialog(const modules::salary::InvoiceSal
                                                const modules::salary::InvoiceSalaryItemRecord& item,
                                                const QVector<modules::smtp::SmtpConfigRecord>& smtpProfiles,
                                                ThemeMode mode, QWidget* parent)
-    : FramelessModalDialog(u"Konfirmasi Kirim Slip Gaji (SMTP)"_s, mode, parent), smtpProfiles_(smtpProfiles) {
+    : FramelessModalDialog(u"Konfirmasi Kirim Slip Gaji"_s, mode, parent), smtpProfiles_(smtpProfiles) {
     setMinimumWidth(520);
 
     auto* info = new QLabel(
-        u"Slip gaji PDF terproteksi password tanggal lahir (DDMMYYYY) akan dibuat dan dikirim ke email karyawan."_s,
+        u"Slip PDF berpassword tanggal lahir akan dibuat dan dikirim ke email karyawan."_s,
         bodyWidget());
     info->setWordWrap(true);
     info->setObjectName(u"MutedLbl"_s);
@@ -42,7 +42,7 @@ SendEmailConfirmDialog::SendEmailConfirmDialog(const modules::salary::InvoiceSal
     thpRO->setReadOnly(true);
 
     const QString pwPreview = modules::salary::PdfSlipGenerator::formatBirthDatePassword(item.birthDate);
-    auto* pwRO = new QLineEdit(pwPreview.isEmpty() ? u"Belum ada tanggal lahir!"_s : u"Terproteksi (DDMMYYYY)"_s,
+    auto* pwRO = new QLineEdit(pwPreview.isEmpty() ? u"Tanggal lahir belum diisi"_s : u"Terproteksi"_s,
                                bodyWidget());
     pwRO->setReadOnly(true);
 

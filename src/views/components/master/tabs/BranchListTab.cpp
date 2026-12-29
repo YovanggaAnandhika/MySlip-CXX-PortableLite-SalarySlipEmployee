@@ -69,7 +69,7 @@ void BranchListTab::openForm(const modules::organization::BranchRecord* existing
     const QString key = isEdit ? u"branch:edit:%1"_s.arg(existing->id) : u"branch:new"_s;
     const QString title = isEdit ? u"Edit Cabang: %1"_s.arg(existing->code) : u"Tambah Cabang"_s;
     auto* host = new QWidget();
-    auto f = createFormTabScaffold(host, title, u"Data kantor cabang (branches)"_s, u"SIMPAN CABANG"_s);
+    auto f = createFormTabScaffold(host, title, u"Data kantor cabang"_s, u"SIMPAN CABANG"_s);
 
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
     auto* nameE = new QLineEdit(isEdit ? existing->name : QString(), f.body);
@@ -84,7 +84,7 @@ void BranchListTab::openForm(const modules::organization::BranchRecord* existing
     f.grid->addWidget(makeFieldBlock(u"Email"_s, emailE, f.body), 1, 0);
     f.grid->addWidget(makeFieldBlock(u"Telepon"_s, phoneE, f.body), 1, 1);
     f.grid->addWidget(makeFieldBlock(u"Alamat"_s, addrE, f.body), 2, 0);
-    f.grid->addWidget(makeToggleBlock(u"Kantor Pusat (Head Office)"_s, hoSwitch, f.body), 2, 1);
+    f.grid->addWidget(makeToggleBlock(u"Kantor Pusat"_s, hoSwitch, f.body), 2, 1);
 
     const QString id = isEdit ? existing->id : QString();
     QPointer<BranchListTab> self(this);
