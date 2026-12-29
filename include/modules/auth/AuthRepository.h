@@ -14,6 +14,8 @@ public:
                                                  int offset) const;
     database::DbResult createAccount(const AccountRecord& acc, const QString& passwordHash, const QStringList& roleIds);
     database::DbResult updateAccount(const AccountRecord& acc, const QString& newPasswordHashIfAny, const QStringList& roleIds);
+    database::DbResult updateSelfProfile(const QString& accountId, const QString& fullName, const QString& username,
+                                         const QString& currentPassword, const QString& newPassword);
     database::DbResult deleteAccount(const QString& id);
 
     QVector<RoleRecord> listRoles(const QString& corpId, const QString& branchId) const;

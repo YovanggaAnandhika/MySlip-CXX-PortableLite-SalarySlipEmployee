@@ -87,6 +87,9 @@ private slots:
         }
         QVERIFY(hasAllCorpLabel);
         QVERIFY(hasAllBranchLabel);
+        auto* creditBtn = page.findChild<QPushButton*>(u"FooterCreditBtn"_s);
+        QVERIFY(creditBtn != nullptr);
+        QCOMPARE(creditBtn->text(), u"Created By Yovangga Anandhika"_s);
 
         db.close();
     }

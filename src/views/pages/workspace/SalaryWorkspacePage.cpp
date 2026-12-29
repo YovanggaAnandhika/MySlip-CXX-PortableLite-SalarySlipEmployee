@@ -1,6 +1,8 @@
 #include "views/pages/workspace/SalaryWorkspacePage.h"
 
+#include "core/async/AsyncTaskRunner.h"
 #include "database/DatabaseManager.h"
+#include "modules/auth/AuthRepository.h"
 #include "modules/auth/AuthService.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "views/components/auth/AccountPages.h"
@@ -17,11 +19,13 @@
 
 #include <QComboBox>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLinearGradient>
 #include <QMenu>
 #include <QPainter>
@@ -33,6 +37,7 @@
 #include <QSvgRenderer>
 #include <QTabBar>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #ifdef Q_OS_MACOS
@@ -373,8 +378,10 @@ void SalaryWorkspacePage::setupHeaderBar() {
         auto* profileInfo = menu.addAction(u"%1 (%2)"_s.arg(session_.fullName, session_.employeeCode));
         profileInfo->setEnabled(false);
         menu.addSeparator();
+        auto* myProfileAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::User, fg), u"Profil Saya"_s);
         auto* sessionsAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Clock, fg), u"Sesi Login"_s);
         auto* logoutAct = menu.addAction(makeVectorIcon(IconKind::Logout, QColor(u"#EF4444"_s), 16), u"Keluar"_s);
+        connect(myProfileAct, &QAction::triggered, this, &SalaryWorkspacePage::openMyProfileTab);
         connect(sessionsAct, &QAction::triggered, this, [this]() { openOrFocusModuleTab(3, u"Sesi Login"_s); });
         connect(logoutAct, &QAction::triggered, this, [this]() {
             if (FramelessModalDialog::confirm(u"Keluar"_s, u"Keluar dari sesi saat ini?"_s, mode_, this, true)) {
@@ -524,7 +531,7 @@ void SalaryWorkspacePage::setupFooterBar() {
     footerBar_ = new QWidget(rightPane_);
     footerBar_->setObjectName(u"WorkspaceFooter"_s);
     footerBar_->setAttribute(Qt::WA_StyledBackground, true);
-    footerBar_->setFixedHeight(38);
+    footerBar_->setFixedHeight(44);
 
     auto* fl = new QHBoxLayout(footerBar_);
     fl->setContentsMargins(20, 0, 20, 0);
@@ -537,15 +544,23 @@ void SalaryWorkspacePage::setupFooterBar() {
         footerBar_);
     hintLbl->setObjectName(u"MutedLbl"_s);
     hintLbl->setStyleSheet(u"font-size: 11.5px;"_s);
-    footerStatusLbl_ = new QLabel(u"SQLCipher AES-256 Aktif"_s, footerBar_);
-    footerStatusLbl_->setObjectName(u"MutedLbl"_s);
-    footerStatusLbl_->setStyleSheet(u"font-size: 11.5px; font-weight: 600;"_s);
+    auto* creditBtn = new QPushButton(u"Created By Yovangga Anandhika"_s, footerBar_);
+    creditBtn->setObjectName(u"FooterCreditBtn"_s);
+    creditBtn->setFlat(true);
+    creditBtn->setCursor(Qt::PointingHandCursor);
+    creditBtn->setToolTip(u"https://github.com/YovanggaAnandhika"_s);
+    creditBtn->setStyleSheet(
+        u"QPushButton#FooterCreditBtn { background: transparent; border: none; color: #64748B; "
+        "font-size: 11.5px; font-weight: 600; padding: 0px; } "
+        "QPushButton#FooterCreditBtn:hover { color: #2563EB; text-decoration: underline; }"_s);
+    connect(creditBtn, &QPushButton::clicked, this,
+            []() { QDesktopServices::openUrl(QUrl(u"https://github.com/YovanggaAnandhika"_s)); });
 
     fl->addWidget(verLbl);
     fl->addStretch(1);
     fl->addWidget(hintLbl);
     fl->addStretch(1);
-    fl->addWidget(footerStatusLbl_);
+    fl->addWidget(creditBtn);
 
     qobject_cast<QVBoxLayout*>(rightPane_->layout())->addWidget(footerBar_);
 }
@@ -971,6 +986,96 @@ QWidget* SalaryWorkspacePage::createModuleWidget(int moduleIdx) {
     default:
         return new QWidget(tabWidget_);
     }
+}
+
+void SalaryWorkspacePage::openMyProfileTab() {
+    const QString tabKey = u"profile:self"_s;
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (tabWidget_->widget(i)->property("tabKey").toString() == tabKey) {
+            tabWidget_->setCurrentIndex(i);
+            return;
+        }
+    }
+
+    auto* host = new QWidget(tabWidget_);
+    host->setProperty("tabKey", tabKey);
+    auto f = ui_utils::createFormTabScaffold(host, u"Profil Saya"_s,
+                                             u"Ubah nama, username, dan password akun Anda"_s, u"SIMPAN PROFIL"_s);
+
+    auto* codeE = new QLineEdit(session_.employeeCode, f.body);
+    codeE->setReadOnly(true);
+    auto* nameE = new QLineEdit(session_.fullName, f.body);
+    nameE->setPlaceholderText(u"Nama lengkap"_s);
+    auto* userE = new QLineEdit(session_.username, f.body);
+    userE->setPlaceholderText(u"Username"_s);
+    auto* oldPassE = new QLineEdit(f.body);
+    oldPassE->setPlaceholderText(u"Password saat ini"_s);
+    attachPasswordToggle(oldPassE);
+    auto* newPassE = new QLineEdit(f.body);
+    newPassE->setPlaceholderText(u"Password baru"_s);
+    attachPasswordToggle(newPassE);
+    auto* confirmPassE = new QLineEdit(f.body);
+    confirmPassE->setPlaceholderText(u"Konfirmasi password baru"_s);
+    attachPasswordToggle(confirmPassE);
+
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Kode Karyawan"_s, codeE, f.body), 0, 0);
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Nama Lengkap"_s, nameE, f.body, true), 0, 1);
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Username"_s, userE, f.body, true), 1, 0);
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Password Lama"_s, oldPassE, f.body), 1, 1);
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Password Baru"_s, newPassE, f.body), 2, 0);
+    f.grid->addWidget(ui_utils::makeFieldBlock(u"Konfirmasi Password Baru"_s, confirmPassE, f.body), 2, 1);
+
+    connect(f.submitButton, &QPushButton::clicked, host,
+            [this, host, nameE, userE, oldPassE, newPassE, confirmPassE]() {
+                const QString newName = nameE->text().trimmed();
+                const QString newUser = userE->text().trimmed();
+                const QString oldPass = oldPassE->text();
+                const QString newPass = newPassE->text();
+                const QString confirmPass = confirmPassE->text();
+
+                if (newName.isEmpty() || newUser.isEmpty()) {
+                    FramelessModalDialog::notice(u"Validasi"_s, u"Nama lengkap dan username wajib diisi."_s,
+                                                 mode_, host);
+                    return;
+                }
+                if (!newPass.isEmpty() && newPass != confirmPass) {
+                    FramelessModalDialog::notice(u"Validasi"_s, u"Konfirmasi password baru tidak sama."_s,
+                                                 mode_, host);
+                    return;
+                }
+
+                const QString accountId = session_.accountId;
+                core::AsyncTaskRunner::run(
+                    host,
+                    [accountId, newName, newUser, oldPass, newPass]() {
+                        return modules::auth::AuthRepository().updateSelfProfile(accountId, newName, newUser,
+                                                                                 oldPass, newPass);
+                    },
+                    [this, host, newName, newUser, oldPassE, newPassE, confirmPassE](const database::DbResult& res) {
+                        if (!res.ok) {
+                            FramelessModalDialog::notice(u"Gagal Menyimpan"_s, res.error, mode_, host);
+                            return;
+                        }
+                        session_.fullName = newName;
+                        session_.username = newUser;
+                        userNameLbl_->setText(newName);
+                        userRoleLbl_->setText(u"%1 · %2"_s.arg(session_.employeeCode, newUser));
+                        const QStringList parts = newName.split(' ', Qt::SkipEmptyParts);
+                        QString initials;
+                        for (int i = 0; i < parts.size() && i < 2; ++i) initials.append(parts[i].left(1).toUpper());
+                        if (initials.isEmpty()) initials = u"MS"_s;
+                        avatarBtn_->setText(initials);
+                        oldPassE->clear();
+                        newPassE->clear();
+                        confirmPassE->clear();
+                        FramelessModalDialog::notice(u"Profil Diperbarui"_s,
+                                                     u"Profil akun Anda berhasil disimpan."_s, mode_, host);
+                    });
+            });
+
+    const int idx = tabWidget_->addTab(host, u"Profil Saya"_s);
+    attachTabCloseButton(idx);
+    tabWidget_->setCurrentIndex(idx);
 }
 
 void SalaryWorkspacePage::openOrFocusModuleTab(int moduleIdx, const QString& title) {

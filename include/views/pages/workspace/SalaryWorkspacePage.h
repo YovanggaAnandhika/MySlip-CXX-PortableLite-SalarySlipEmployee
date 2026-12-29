@@ -55,6 +55,7 @@ private:
     void attachTabCloseButton(int tabIndex);
     void closeTabAt(int index);
     void showTabContextMenu(const QPoint& pos);
+    void openMyProfileTab();
     QWidget* createModuleWidget(int moduleIdx);
 
     ThemeMode mode_{ThemeMode::Light};

@@ -132,6 +132,41 @@ database::DbResult AuthRepository::updateAccount(const AccountRecord& acc, const
     });
 }
 
+database::DbResult AuthRepository::updateSelfProfile(const QString& accountId, const QString& fullName,
+                                                     const QString& username, const QString& currentPassword,
+                                                     const QString& newPassword) {
+    const QString cleanName = fullName.trimmed();
+    const QString cleanUser = username.trimmed();
+    if (accountId.trimmed().isEmpty()) return {false, u"Akun tidak valid."_s};
+    if (cleanName.isEmpty() || cleanUser.isEmpty()) return {false, u"Nama lengkap dan username wajib diisi."_s};
+
+    auto& db = DatabaseManager::instance();
+    return db.transaction([&]() -> database::DbResult {
+        int dup = 0;
+        db.query(u"SELECT count(*) FROM accounts WHERE lower(username)=lower(?) AND id!=?;"_s,
+                 {cleanUser, accountId}, [&](sqlite3_stmt* s) { dup = DatabaseManager::colInt(s, 0); });
+        if (dup > 0) return {false, u"Username sudah digunakan akun lain."_s};
+
+        if (!newPassword.isEmpty()) {
+            if (newPassword.size() < 4) return {false, u"Password baru minimal 4 karakter."_s};
+            QString storedHash;
+            db.query(u"SELECT password_hash FROM accounts WHERE id=? LIMIT 1;"_s, {accountId},
+                     [&](sqlite3_stmt* s) { storedHash = DatabaseManager::colText(s, 0); });
+            if (!core::PasswordHasher::verifyPassword(currentPassword, storedHash)) {
+                return {false, u"Password lama tidak sesuai."_s};
+            }
+            const QString newHash = core::PasswordHasher::hashPassword(newPassword);
+            return db.execPrepared(
+                u"UPDATE accounts SET full_name=?, username=?, password_hash=?, updated_at=datetime('now') WHERE id=?;"_s,
+                {cleanName, cleanUser, newHash, accountId});
+        }
+
+        return db.execPrepared(
+            u"UPDATE accounts SET full_name=?, username=?, updated_at=datetime('now') WHERE id=?;"_s,
+            {cleanName, cleanUser, accountId});
+    });
+}
+
 database::DbResult AuthRepository::deleteAccount(const QString& id) {
     return DatabaseManager::instance().execPrepared(u"DELETE FROM accounts WHERE id=?;"_s, {id});
 }
