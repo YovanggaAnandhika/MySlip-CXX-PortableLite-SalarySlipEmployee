@@ -551,7 +551,7 @@ QWidget* makeFieldBlock(const QString& labelText, QWidget* inputWidget, QWidget*
 
     if (qobject_cast<QLineEdit*>(inputWidget) || qobject_cast<QComboBox*>(inputWidget) ||
         qobject_cast<QSpinBox*>(inputWidget) || qobject_cast<QDoubleSpinBox*>(inputWidget)) {
-        inputWidget->setFixedHeight(34);
+        inputWidget->setFixedHeight(38);
     }
     col->addWidget(lbl);
     col->addWidget(inputWidget);
@@ -569,7 +569,7 @@ QWidget* makeToggleBlock(const QString& labelText, QWidget* toggleWidget, QWidge
     lbl->setObjectName(u"FormFieldLabel"_s);
 
     auto* row = new QWidget(box);
-    row->setFixedHeight(34);
+    row->setFixedHeight(38);
     auto* rl = new QHBoxLayout(row);
     rl->setContentsMargins(0, 0, 0, 0);
     rl->setSpacing(8);

@@ -49,43 +49,45 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     auto* formContainer = new QWidget(this);
     formContainer->setObjectName(u"LoginFormContainer"_s);
     formContainer->setStyleSheet(u"QWidget#LoginFormContainer { background: transparent; border: none; }"_s);
-    formContainer->setFixedWidth(410);
+    formContainer->setFixedWidth(440);
     auto* cardLayout = new QVBoxLayout(formContainer);
     cardLayout->setContentsMargins(0, 0, 0, 0);
     cardLayout->setSpacing(10);
 
     auto* brandLbl = new QLabel(QStringLiteral(SALARYREPORT_BRAND_UPPER), formContainer);
     brandLbl->setAlignment(Qt::AlignCenter);
-    brandLbl->setStyleSheet(u"font-size: 26px; font-weight: 900; letter-spacing: 2px; background: transparent;"_s);
-    auto* subLbl = new QLabel(u"Payroll & Encrypted Slip Distribution Terminal"_s, formContainer);
+    brandLbl->setStyleSheet(u"font-size: 28px; font-weight: 900; letter-spacing: 2px; background: transparent;"_s);
+    auto* subLbl = new QLabel(u"Payroll & Slip Terminal"_s, formContainer);
     subLbl->setObjectName(u"MutedLbl"_s);
     subLbl->setAlignment(Qt::AlignCenter);
-    subLbl->setStyleSheet(u"font-size: 12.5px; font-weight: 500;"_s);
+    subLbl->setStyleSheet(u"font-size: 13px; font-weight: 500;"_s);
     cardLayout->addWidget(brandLbl);
     cardLayout->addWidget(subLbl);
-    cardLayout->addSpacing(16);
+    cardLayout->addSpacing(18);
 
     auto* userLbl = new QLabel(u"USERNAME ATAU EMAIL"_s, formContainer);
     userLbl->setObjectName(u"FormFieldLabel"_s);
     cardLayout->addWidget(userLbl);
 
     usernameEdit_ = new QLineEdit(formContainer);
-    usernameEdit_->setMinimumHeight(46);
+    usernameEdit_->setFixedHeight(50);
     usernameEdit_->setClearButtonEnabled(true);
     usernameEdit_->setPlaceholderText(u"admin / email@perusahaan.co.id"_s);
-    usernameEdit_->setStyleSheet(u"font-size: 13.5px; padding: 0px 14px; border-radius: 10px;"_s);
+    usernameEdit_->setStyleSheet(
+        u"QLineEdit { min-height: 48px; max-height: 50px; font-size: 14px; padding: 0px 14px; border-radius: 10px; }"_s);
     connect(usernameEdit_, &QLineEdit::returnPressed, this, [this]() { passwordEdit_->setFocus(); });
     cardLayout->addWidget(usernameEdit_);
 
-    cardLayout->addSpacing(4);
+    cardLayout->addSpacing(6);
     auto* passLbl = new QLabel(u"PASSWORD"_s, formContainer);
     passLbl->setObjectName(u"FormFieldLabel"_s);
     cardLayout->addWidget(passLbl);
 
     passwordEdit_ = new QLineEdit(formContainer);
-    passwordEdit_->setMinimumHeight(46);
+    passwordEdit_->setFixedHeight(50);
     passwordEdit_->setPlaceholderText(u"Masukkan password..."_s);
-    passwordEdit_->setStyleSheet(u"font-size: 13.5px; padding: 0px 14px; border-radius: 10px;"_s);
+    passwordEdit_->setStyleSheet(
+        u"QLineEdit { min-height: 48px; max-height: 50px; font-size: 14px; padding: 0px 14px; border-radius: 10px; }"_s);
     attachPasswordToggle(passwordEdit_);
     connect(passwordEdit_, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
     cardLayout->addWidget(passwordEdit_);
@@ -97,13 +99,14 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     errorLbl_->hide();
     cardLayout->addWidget(errorLbl_);
 
-    cardLayout->addSpacing(10);
+    cardLayout->addSpacing(12);
     loginBtn_ = new QPushButton(u"Masuk"_s, formContainer);
     loginBtn_->setObjectName(u"PrimaryBtn"_s);
-    loginBtn_->setMinimumHeight(46);
+    loginBtn_->setFixedHeight(50);
     loginBtn_->setCursor(Qt::PointingHandCursor);
     loginBtn_->setStyleSheet(
-        u"QPushButton#PrimaryBtn { border-radius: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.4px; }"_s);
+        u"QPushButton#PrimaryBtn { min-height: 48px; max-height: 50px; border-radius: 10px; font-size: 14.5px; "
+        "font-weight: 700; letter-spacing: 0.4px; }"_s);
     connect(loginBtn_, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
     cardLayout->addWidget(loginBtn_);
 

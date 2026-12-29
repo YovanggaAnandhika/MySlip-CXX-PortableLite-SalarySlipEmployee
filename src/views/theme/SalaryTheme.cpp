@@ -102,9 +102,9 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
             color: __TEXT_PRIMARY__;
             border: 1px solid __BORDER__;
             border-radius: 8px;
-            padding: 4px 10px;
-            min-height: 22px;
-            font-size: 12.5px;
+            padding: 6px 12px;
+            min-height: 26px;
+            font-size: 13px;
             selection-background-color: __SELECTION_BG__;
         }
         QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: __TEXT_SECONDARY__; }

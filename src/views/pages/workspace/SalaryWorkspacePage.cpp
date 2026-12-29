@@ -540,22 +540,22 @@ void SalaryWorkspacePage::setupFooterBar() {
     footerBar_ = new QWidget(rightPane_);
     footerBar_->setObjectName(u"WorkspaceFooter"_s);
     footerBar_->setAttribute(Qt::WA_StyledBackground, true);
-    footerBar_->setFixedHeight(30);
+    footerBar_->setFixedHeight(38);
 
     auto* fl = new QHBoxLayout(footerBar_);
-    fl->setContentsMargins(16, 0, 16, 0);
+    fl->setContentsMargins(20, 0, 20, 0);
     fl->setSpacing(12);
     auto* verLbl = new QLabel(QStringLiteral("SALARYREPORT v" SALARYREPORT_APP_VERSION), footerBar_);
     verLbl->setObjectName(u"MutedLbl"_s);
-    verLbl->setStyleSheet(u"font-size: 11px; font-weight: 600;"_s);
+    verLbl->setStyleSheet(u"font-size: 11.5px; font-weight: 600;"_s);
     auto* hintLbl = new QLabel(
-        u"F9: Ganti Perusahaan/Cabang  ·  2× Klik Baris: Detail & Preview  ·  Ctrl+W: Tutup Tab  ·  F7: Tema"_s,
+        u"F9: Perusahaan & Cabang  ·  2× Klik: Detail & Preview  ·  Ctrl+W: Tutup Tab  ·  F7: Tema"_s,
         footerBar_);
     hintLbl->setObjectName(u"MutedLbl"_s);
-    hintLbl->setStyleSheet(u"font-size: 11px;"_s);
+    hintLbl->setStyleSheet(u"font-size: 11.5px;"_s);
     footerStatusLbl_ = new QLabel(u"SQLCipher AES-256 Aktif"_s, footerBar_);
     footerStatusLbl_->setObjectName(u"MutedLbl"_s);
-    footerStatusLbl_->setStyleSheet(u"font-size: 11px; font-weight: 600;"_s);
+    footerStatusLbl_->setStyleSheet(u"font-size: 11.5px; font-weight: 600;"_s);
 
     fl->addWidget(verLbl);
     fl->addStretch(1);

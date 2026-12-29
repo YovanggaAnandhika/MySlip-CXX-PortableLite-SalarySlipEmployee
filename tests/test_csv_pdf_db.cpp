@@ -11,6 +11,7 @@
 #include "views/components/common/WorkspaceUiUtils.h"
 
 #include <QFile>
+#include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -254,8 +255,14 @@ private slots:
         QCOMPARE(r1.offset, 0);
         QCOMPARE(r1.end, 20);
 
-        auto* nextBtn = pg.findChild<QPushButton*>(u"PaginationNavButton"_s);
-        QVERIFY(nextBtn != nullptr);
+        auto navBtns = pg.findChildren<QPushButton*>(u"PaginationNavButton"_s);
+        QCOMPARE(navBtns.size(), 4);
+        navBtns[2]->click(); // Next
+        QCOMPARE(pg.currentPage(), 2);
+        QCOMPARE(pg.offset(), 20);
+        navBtns[1]->click(); // Previous
+        QCOMPARE(pg.currentPage(), 1);
+        QCOMPARE(pg.offset(), 0);
     }
 };
 
