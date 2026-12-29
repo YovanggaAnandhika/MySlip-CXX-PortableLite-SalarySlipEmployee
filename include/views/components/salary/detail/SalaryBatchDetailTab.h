@@ -10,6 +10,8 @@ class QTableWidget;
 
 namespace salaryreport::views {
 
+class PaginationBar;
+
 class SalaryBatchDetailTab : public QWidget {
     Q_OBJECT
 public:
@@ -26,6 +28,7 @@ signals:
     void openBlankSlipPreviewRequested();
 
 private:
+    void renderCurrentPage();
     void onDownloadPdfForItem(const QString& itemId);
     void onSendEmailForItem(const QString& itemId);
 
@@ -38,6 +41,7 @@ private:
 
     QLabel* headerLbl_{nullptr};
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views

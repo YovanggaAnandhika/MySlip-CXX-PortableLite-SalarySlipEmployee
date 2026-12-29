@@ -7,6 +7,10 @@
 
 class QTableWidget;
 
+namespace salaryreport::views {
+class PaginationBar;
+}
+
 namespace salaryreport::views::auth {
 
 class AccountListPage : public QWidget {
@@ -27,6 +31,7 @@ private:
     ThemeMode mode_;
     QVector<modules::auth::AccountRecord> items_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 class RoleListPage : public QWidget {
@@ -47,6 +52,7 @@ private:
     ThemeMode mode_;
     QVector<modules::auth::RoleRecord> items_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 class SessionListPage : public QWidget {
@@ -65,6 +71,7 @@ private:
     QString branchId_;
     QVector<modules::auth::SessionRecord> sessions_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views::auth

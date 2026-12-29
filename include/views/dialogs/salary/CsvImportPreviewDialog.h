@@ -11,6 +11,8 @@ class QTableWidget;
 
 namespace salaryreport::views {
 
+class PaginationBar;
+
 class CsvImportPreviewDialog : public FramelessModalDialog {
     Q_OBJECT
 public:
@@ -24,6 +26,7 @@ public:
 
 private:
     void reloadPreview();
+    void renderCurrentPage();
 
     QString corpId_;
     QString branchId_;
@@ -36,6 +39,7 @@ private:
     QDoubleSpinBox* ppnSpin_{nullptr};
     QLabel* summaryLbl_{nullptr};
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views

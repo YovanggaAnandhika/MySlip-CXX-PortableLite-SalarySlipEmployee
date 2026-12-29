@@ -4,6 +4,7 @@
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/salary/SalaryService.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/dialogs/salary/CsvImportPreviewDialog.h"
@@ -98,7 +99,11 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
                  if (!batchId.isEmpty()) emit openBatchRequested(batchId, label);
              }});
 
+    pagination_ = new PaginationBar(this);
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
+
     root->addWidget(table_, 1);
+    root->addWidget(pagination_);
     refresh();
 }
 
@@ -113,8 +118,10 @@ void SalaryBatchListPanel::setTenantContext(const QString& corpId, const QString
 
 void SalaryBatchListPanel::refresh() {
     table_->setRowCount(0);
-    modules::salary::SalaryRepository repo;
-    for (const auto& b : repo.listBatches(corpId_, branchId_)) {
+    batches_ = modules::salary::SalaryRepository().listBatches(corpId_, branchId_);
+    const auto range = computePageRange(pagination_, batches_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& b = batches_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         auto* it0 = new QTableWidgetItem(b.batchNumber);

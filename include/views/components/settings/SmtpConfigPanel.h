@@ -9,6 +9,8 @@ class QTableWidget;
 
 namespace salaryreport::views {
 
+class PaginationBar;
+
 class SmtpConfigPanel : public QWidget {
     Q_OBJECT
 public:
@@ -28,6 +30,7 @@ private:
     ThemeMode mode_{ThemeMode::Dark};
     QVector<modules::smtp::SmtpConfigRecord> configs_;
     QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
 };
 
 } // namespace salaryreport::views

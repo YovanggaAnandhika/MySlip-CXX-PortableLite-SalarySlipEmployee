@@ -36,7 +36,8 @@ SmtpConfigPanel::SmtpConfigPanel(const QString& corpId, const QString& branchId,
                 modules::smtp::SmtpConfigRepository().deleteConfig(configs_[r].id);
                 refresh();
             }
-        });
+        },
+        {}, &pagination_);
     refresh();
 }
 
@@ -49,7 +50,9 @@ void SmtpConfigPanel::setTenantContext(const QString& corpId, const QString& bra
 void SmtpConfigPanel::refresh() {
     configs_ = modules::smtp::SmtpConfigRepository().listConfigs(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& s : configs_) {
+    const auto range = computePageRange(pagination_, configs_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& s = configs_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(s.name));

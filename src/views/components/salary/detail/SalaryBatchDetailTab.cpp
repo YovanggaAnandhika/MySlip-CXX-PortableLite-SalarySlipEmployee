@@ -5,6 +5,7 @@
 #include "modules/salary/SalaryRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
 #include "modules/smtp/SmtpService.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/dialogs/salary/SendEmailConfirmDialog.h"
@@ -81,8 +82,9 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
                                u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s, u"Aksi"_s},
                               1, this);
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
-        if (row < 0 || row >= items_.size()) return;
-        const auto& it = items_[row];
+        const int idx = (pagination_ ? pagination_->offset() : 0) + row;
+        if (idx < 0 || idx >= items_.size()) return;
+        const auto& it = items_[idx];
         emit openSlipDetailRequested(it.id, u"%1 - %2"_s.arg(it.employeeCode, it.employeeName));
     });
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -90,9 +92,9 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         const QModelIndex idx = table_->indexAt(pos);
         if (!idx.isValid()) return;
         table_->selectRow(idx.row());
-        const int row = idx.row();
-        if (row < 0 || row >= items_.size()) return;
-        const auto& it = items_[row];
+        const int dataRow = (pagination_ ? pagination_->offset() : 0) + idx.row();
+        if (dataRow < 0 || dataRow >= items_.size()) return;
+        const auto& it = items_[dataRow];
         const QString itemId = it.id;
         const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);
         const QColor fg = QGuiApplication::palette().color(QPalette::Text);
@@ -114,7 +116,10 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         connect(refAct, &QAction::triggered, this, &SalaryBatchDetailTab::refresh);
         menu.exec(table_->viewport()->mapToGlobal(pos));
     });
+    pagination_ = new PaginationBar(this);
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { renderCurrentPage(); });
     root->addWidget(table_, 1);
+    root->addWidget(pagination_);
 
     refresh();
 }
@@ -125,9 +130,14 @@ void SalaryBatchDetailTab::refresh() {
 
     headerLbl_->setText(u"%1 — %2 (%3 karyawan)"_s.arg(batch_.batchNumber, batch_.periodLabel).arg(batch_.totalEmployees));
     items_ = repo.listBatchItems(batchId_);
+    renderCurrentPage();
+}
 
+void SalaryBatchDetailTab::renderCurrentPage() {
     table_->setRowCount(0);
-    for (const auto& it : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& it = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(it.employeeCode));

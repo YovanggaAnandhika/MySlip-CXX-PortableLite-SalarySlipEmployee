@@ -3,6 +3,7 @@
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryCsvParser.h"
 #include "modules/salary/SalaryService.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 
 #include <QComboBox>
@@ -63,7 +64,10 @@ CsvImportPreviewDialog::CsvImportPreviewDialog(const QString& corpId, const QStr
     table_ = createCleanTable({u"No"_s, u"ID"_s, u"Nama"_s, u"Divisi"_s, u"Email (Match)"_s,
                                u"Tgl Lahir"_s, u"Total Bruto"_s, u"Potongan & Pajak"_s, u"Take Home"_s},
                               2, bodyWidget());
+    pagination_ = new PaginationBar(bodyWidget());
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { renderCurrentPage(); });
     bodyLayout()->addWidget(table_, 1);
+    bodyLayout()->addWidget(pagination_);
 
     auto* cancelBtn = addFooterButton(u"Batal"_s);
     auto* saveBtn = addFooterButton(u"Simpan Batch Gaji"_s, true);
@@ -79,15 +83,25 @@ void CsvImportPreviewDialog::reloadPreview() {
     table_->setRowCount(0);
     items_.clear();
     if (!res.ok) {
+        if (pagination_) pagination_->setTotalItems(0);
         summaryLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
         summaryLbl_->setText(res.error);
         return;
     }
 
     items_ = res.items;
+    renderCurrentPage();
+}
+
+void CsvImportPreviewDialog::renderCurrentPage() {
+    table_->setRowCount(0);
     double totalThp = 0.0;
-    for (const auto& it : items_) {
-        totalThp += it.takeHomePay;
+    for (const auto& it : items_) totalThp += it.takeHomePay;
+
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& it = items_[i];
+        const int r = table_->rowCount();
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(QString::number(it.rowNo)));

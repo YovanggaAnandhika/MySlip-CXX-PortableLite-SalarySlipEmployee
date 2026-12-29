@@ -3,6 +3,7 @@
 #include "core/crypto/PasswordHasher.h"
 #include "modules/auth/AuthRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "views/components/common/PaginationBar.h"
 #include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/layout/controls/ToggleSwitch.h"
@@ -42,7 +43,8 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
                 modules::auth::AuthRepository().deleteAccount(items_[r].id);
                 refresh();
             }
-        });
+        },
+        {}, &pagination_);
     refresh();
 }
 
@@ -55,7 +57,9 @@ void AccountListPage::setTenantContext(const QString& corpId, const QString& bra
 void AccountListPage::refresh() {
     items_ = modules::auth::AuthRepository().listAccounts(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& a : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& a = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(a.employeeCode));
@@ -198,7 +202,7 @@ RoleListPage::RoleListPage(const QString& corpId, const QString& branchId, Theme
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
         },
-        {});
+        {}, {}, &pagination_);
     refresh();
 }
 
@@ -211,7 +215,9 @@ void RoleListPage::setTenantContext(const QString& corpId, const QString& branch
 void RoleListPage::refresh() {
     items_ = modules::auth::AuthRepository().listRoles(corpId_, branchId_);
     table_->setRowCount(0);
-    for (const auto& ro : items_) {
+    const auto range = computePageRange(pagination_, items_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& ro = items_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(ro.code));
@@ -318,12 +324,18 @@ SessionListPage::SessionListPage(const QString& corpId, const QString& branchId,
     root->addWidget(headerBar);
 
     table_ = createCleanTable({u"Username"_s, u"Nama"_s, u"Terminal"_s, u"Device"_s, u"Kedaluwarsa"_s}, 3, this);
-    connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int r, int) { openSessionDetail(r); });
+    pagination_ = new PaginationBar(this);
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
+    connect(table_, &QTableWidget::cellDoubleClicked, this,
+            [this](int r, int) { openSessionDetail((pagination_ ? pagination_->offset() : 0) + r); });
     attachTableContextMenu(table_,
                            {.onRefresh = [this]() { refresh(); },
                             .detailLabel = u"Lihat Detail Sesi"_s,
-                            .onDetail = [this](int r) { openSessionDetail(r); }});
+                            .onDetail = [this](int r) {
+                                openSessionDetail((pagination_ ? pagination_->offset() : 0) + r);
+                            }});
     root->addWidget(table_, 1);
+    root->addWidget(pagination_);
     refresh();
 }
 
@@ -357,7 +369,9 @@ void SessionListPage::setTenantContext(const QString& corpId, const QString& bra
 void SessionListPage::refresh() {
     table_->setRowCount(0);
     sessions_ = modules::auth::AuthRepository().listActiveSessions(corpId_, branchId_);
-    for (const auto& s : sessions_) {
+    const auto range = computePageRange(pagination_, sessions_.size());
+    for (int i = range.offset; i < range.end; ++i) {
+        const auto& s = sessions_[i];
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(s.username));
