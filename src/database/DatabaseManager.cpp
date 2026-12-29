@@ -61,6 +61,7 @@ DbResult DatabaseManager::open(const QString& dbPath, const QString& passphrase)
 
     sqlite3_exec(handle, "PRAGMA foreign_keys = ON;", nullptr, nullptr, nullptr);
     sqlite3_exec(handle, "PRAGMA journal_mode = WAL;", nullptr, nullptr, nullptr);
+    sqlite3_exec(handle, "PRAGMA busy_timeout = 5000;", nullptr, nullptr, nullptr);
 
     db_ = handle;
     dbPath_ = dbPath;
@@ -192,18 +193,58 @@ bool DatabaseManager::query(const QString& sql, const QVector<QVariant>& params,
 }
 
 DbResult DatabaseManager::transaction(const std::function<DbResult()>& fn) {
-    const auto beginRes = exec(QStringLiteral("BEGIN IMMEDIATE TRANSACTION;"));
+    QMutexLocker lock(&mutex_);
+    if (!db_) {
+        return {false, QStringLiteral("Database belum dibuka.")};
+    }
+
+    const bool isOuter = (txDepth_ == 0);
+    const QString spName = QStringLiteral("sp_tx_%1").arg(txDepth_);
+    const QString beginSql = isOuter ? QStringLiteral("BEGIN IMMEDIATE TRANSACTION;")
+                                     : QStringLiteral("SAVEPOINT %1;").arg(spName);
+    const auto beginRes = exec(beginSql);
     if (!beginRes.ok) {
         return beginRes;
     }
-    const auto res = fn();
+    ++txDepth_;
+
+    auto doRollback = [&]() {
+        --txDepth_;
+        if (isOuter) {
+            exec(QStringLiteral("ROLLBACK;"));
+        } else {
+            exec(QStringLiteral("ROLLBACK TO SAVEPOINT %1;").arg(spName));
+            exec(QStringLiteral("RELEASE SAVEPOINT %1;").arg(spName));
+        }
+    };
+
+    DbResult res{false, {}};
+    try {
+        res = fn();
+    } catch (const std::exception& e) {
+        doRollback();
+        return {false, QString::fromUtf8(e.what())};
+    } catch (...) {
+        doRollback();
+        return {false, QStringLiteral("Exception tidak dikenal di dalam transaksi.")};
+    }
+
     if (!res.ok) {
-        exec(QStringLiteral("ROLLBACK;"));
+        doRollback();
         return res;
     }
-    const auto commitRes = exec(QStringLiteral("COMMIT;"));
+
+    --txDepth_;
+    const QString commitSql = isOuter ? QStringLiteral("COMMIT;")
+                                      : QStringLiteral("RELEASE SAVEPOINT %1;").arg(spName);
+    const auto commitRes = exec(commitSql);
     if (!commitRes.ok) {
-        exec(QStringLiteral("ROLLBACK;"));
+        if (isOuter) {
+            exec(QStringLiteral("ROLLBACK;"));
+        } else {
+            exec(QStringLiteral("ROLLBACK TO SAVEPOINT %1;").arg(spName));
+            exec(QStringLiteral("RELEASE SAVEPOINT %1;").arg(spName));
+        }
         return commitRes;
     }
     return {true, {}};

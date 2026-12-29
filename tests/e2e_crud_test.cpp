@@ -10,7 +10,9 @@
 #include "modules/salary/SalaryRepository.h"
 
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest/QtTest>
+#include <atomic>
 
 using namespace Qt::StringLiterals;
 using namespace salaryreport;
@@ -159,6 +161,78 @@ private slots:
                  [&](sqlite3_stmt* s) { cntAfter = database::DatabaseManager::colInt(s, 0); });
         QCOMPARE(cntAfter, 0);
         QVERIFY(!modules::auth::AuthService::currentSession().loggedIn);
+        db.close();
+    }
+
+    void testAtomicTransactionRollbackAndConcurrency() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"atomic_tx.db"_s), u"AtomicPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+
+        modules::organization::OrganizationRepository orgRepo;
+        modules::organization::CorporationRecord c1;
+        c1.code = u"ATOMIC1"_s;
+        c1.name = u"PT Atomic Satu"_s;
+        QVERIFY(orgRepo.upsertCorporation(c1).ok);
+
+        // Simulated mid-transaction failure must rollback completely
+        const auto failedTx = db.transaction([&]() -> database::DbResult {
+            modules::organization::CorporationRecord c2;
+            c2.code = u"ROLLBACK"_s;
+            c2.name = u"PT Must Rollback"_s;
+            auto r = orgRepo.upsertCorporation(c2);
+            if (!r.ok) return r;
+            return {false, u"Simulated failure"_s};
+        });
+        QVERIFY(!failedTx.ok);
+        QCOMPARE(orgRepo.listCorporations().size(), 1);
+
+        // Nested savepoint rollback inside an outer commit must preserve outer insert only
+        const auto nestedTx = db.transaction([&]() -> database::DbResult {
+            modules::organization::CorporationRecord cOuter;
+            cOuter.code = u"OUTER"_s;
+            cOuter.name = u"PT Outer Commit"_s;
+            auto rOuter = orgRepo.upsertCorporation(cOuter);
+            if (!rOuter.ok) return rOuter;
+
+            const auto innerFail = db.transaction([&]() -> database::DbResult {
+                modules::organization::CorporationRecord cInner;
+                cInner.code = u"INNER_RB"_s;
+                cInner.name = u"PT Inner Rollback"_s;
+                auto rInner = orgRepo.upsertCorporation(cInner);
+                if (!rInner.ok) return rInner;
+                return {false, u"Inner abort"_s};
+            });
+            Q_UNUSED(innerFail);
+            return {true, {}};
+        });
+        QVERIFY(nestedTx.ok);
+        QCOMPARE(orgRepo.listCorporations().size(), 2);
+
+        // Concurrent multi-thread transactions must serialize cleanly without race condition
+        QVector<QThread*> workers;
+        std::atomic<int> okCount{0};
+        for (int t = 0; t < 6; ++t) {
+            auto* th = QThread::create([t, &db, &orgRepo, &okCount]() {
+                const auto r = db.transaction([t, &orgRepo]() -> database::DbResult {
+                    modules::organization::CorporationRecord c;
+                    c.code = u"THR%1"_s.arg(t);
+                    c.name = u"PT Thread %1"_s.arg(t);
+                    return orgRepo.upsertCorporation(c);
+                });
+                if (r.ok) okCount.fetch_add(1, std::memory_order_relaxed);
+            });
+            workers.append(th);
+            th->start();
+        }
+        for (auto* th : workers) {
+            th->wait();
+            delete th;
+        }
+        QCOMPARE(okCount.load(), 6);
+        QCOMPARE(orgRepo.listCorporations().size(), 8);
         db.close();
     }
 };

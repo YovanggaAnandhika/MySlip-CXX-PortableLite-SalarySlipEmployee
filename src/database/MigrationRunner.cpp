@@ -69,13 +69,15 @@ DbResult MigrationRunner::runMigrations() {
             return {false, u"Gagal membaca file migrasi: %1"_s.arg(path)};
         }
         const QString sql = QString::fromUtf8(file.readAll());
-        const auto execRes = db.exec(sql);
-        if (!execRes.ok) {
-            return {false, u"Error migrasi %1: %2"_s.arg(path, execRes.error)};
-        }
-        const auto markRes = db.execPrepared(u"INSERT INTO _schema_migrations(version) VALUES(?);"_s, {stem});
-        if (!markRes.ok) {
-            return markRes;
+        const auto txRes = db.transaction([&]() -> DbResult {
+            const auto execRes = db.exec(sql);
+            if (!execRes.ok) {
+                return {false, u"Error migrasi %1: %2"_s.arg(path, execRes.error)};
+            }
+            return db.execPrepared(u"INSERT INTO _schema_migrations(version) VALUES(?);"_s, {stem});
+        });
+        if (!txRes.ok) {
+            return txRes;
         }
     }
     return {true, {}};
@@ -95,9 +97,12 @@ DbResult MigrationRunner::rollbackLast() {
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return {false, u"Gagal membaca file rollback: %1"_s.arg(path)};
     }
-    const auto execRes = db.exec(QString::fromUtf8(file.readAll()));
-    if (!execRes.ok) return execRes;
-    return db.execPrepared(u"DELETE FROM _schema_migrations WHERE version=?;"_s, {lastStem});
+    const QString rbSql = QString::fromUtf8(file.readAll());
+    return db.transaction([&]() -> DbResult {
+        const auto execRes = db.exec(rbSql);
+        if (!execRes.ok) return execRes;
+        return db.execPrepared(u"DELETE FROM _schema_migrations WHERE version=?;"_s, {lastStem});
+    });
 }
 
 DbResult MigrationRunner::rollbackAll() {

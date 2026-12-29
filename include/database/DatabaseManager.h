@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMutex>
+#include <QRecursiveMutex>
 #include <QString>
 #include <QVariant>
 #include <QVector>
@@ -64,8 +65,9 @@ private:
 
     DbResult bindParams(sqlite3_stmt* stmt, const QVector<QVariant>& params);
 
-    mutable QMutex mutex_;
+    mutable QRecursiveMutex mutex_;
     sqlite3* db_{nullptr};
+    int txDepth_{0};
     QString dbPath_;
     QString passphrase_;
     std::atomic<quint64> txBytes_{0};
