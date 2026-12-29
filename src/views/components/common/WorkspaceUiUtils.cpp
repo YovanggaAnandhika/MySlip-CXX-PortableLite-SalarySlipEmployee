@@ -931,4 +931,20 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     return table;
 }
 
+QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
+                                const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
+                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete) {
+    auto* root = new QVBoxLayout(host);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+    auto* table = createCleanTable(headers, stretchCol, host);
+    root->addWidget(table, 1);
+
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [onEdit](int r, int) {
+        if (r >= 0 && onEdit) onEdit(r);
+    });
+    attachTableContextMenu(table, {.onAdd = onAdd, .onEdit = onEdit, .onDelete = onDelete, .onRefresh = onRefresh});
+    return table;
+}
+
 } // namespace salaryreport::views::ui_utils

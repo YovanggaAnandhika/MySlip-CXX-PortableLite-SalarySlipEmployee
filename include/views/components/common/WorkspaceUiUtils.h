@@ -91,6 +91,10 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                          const std::function<void(int)>& onDelete,
                                          const std::function<void(int)>& onDetail = {});
 
+QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
+                                const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
+                                const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete);
+
 QWidget* makeFieldBlock(const QString& labelText, QWidget* inputWidget, QWidget* parent, bool required = false);
 QWidget* makeToggleBlock(const QString& labelText, QWidget* toggleWidget, QWidget* parent);
 
