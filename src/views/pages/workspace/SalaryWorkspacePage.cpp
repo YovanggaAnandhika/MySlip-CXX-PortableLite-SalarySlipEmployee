@@ -7,6 +7,7 @@
 #include "modules/auth/AuthService.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "views/components/auth/AccountPages.h"
+#include "views/components/auth/MyProfileTab.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/master/MasterPanel.h"
 #include "views/components/salary/SalaryBatchListPanel.h"
@@ -1047,90 +1048,24 @@ QWidget* SalaryWorkspacePage::createModuleWidget(int moduleIdx) {
 
 void SalaryWorkspacePage::openMyProfileTab() {
     const QString tabKey = u"profile:self"_s;
-    for (int i = 0; i < tabWidget_->count(); ++i) {
-        if (tabWidget_->widget(i)->property("tabKey").toString() == tabKey) {
-            tabWidget_->setCurrentIndex(i);
-            return;
-        }
-    }
+    if (focusExistingTab(tabKey)) return;
 
-    auto* host = new QWidget(tabWidget_);
-    host->setProperty("tabKey", tabKey);
-    auto f = ui_utils::createFormTabScaffold(host, u"Profil Saya"_s,
-                                             u"Ubah nama, username, dan password akun Anda"_s, u"SIMPAN PROFIL"_s);
-
-    auto* codeE = new QLineEdit(session_.employeeCode, f.body);
-    codeE->setReadOnly(true);
-    auto* nameE = new QLineEdit(session_.fullName, f.body);
-    nameE->setPlaceholderText(u"Nama lengkap"_s);
-    auto* userE = new QLineEdit(session_.username, f.body);
-    userE->setPlaceholderText(u"Username"_s);
-    auto* oldPassE = new QLineEdit(f.body);
-    oldPassE->setPlaceholderText(u"Password saat ini"_s);
-    attachPasswordToggle(oldPassE);
-    auto* newPassE = new QLineEdit(f.body);
-    newPassE->setPlaceholderText(u"Password baru"_s);
-    attachPasswordToggle(newPassE);
-    auto* confirmPassE = new QLineEdit(f.body);
-    confirmPassE->setPlaceholderText(u"Konfirmasi password baru"_s);
-    attachPasswordToggle(confirmPassE);
-
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Kode Karyawan"_s, codeE, f.body), 0, 0);
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Nama Lengkap"_s, nameE, f.body, true), 0, 1);
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Username"_s, userE, f.body, true), 1, 0);
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Password Lama"_s, oldPassE, f.body), 1, 1);
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Password Baru"_s, newPassE, f.body), 2, 0);
-    f.grid->addWidget(ui_utils::makeFieldBlock(u"Konfirmasi Password Baru"_s, confirmPassE, f.body), 2, 1);
-
-    connect(f.submitButton, &QPushButton::clicked, host,
-            [this, host, nameE, userE, oldPassE, newPassE, confirmPassE]() {
-                const QString newName = nameE->text().trimmed();
-                const QString newUser = userE->text().trimmed();
-                const QString oldPass = oldPassE->text();
-                const QString newPass = newPassE->text();
-                const QString confirmPass = confirmPassE->text();
-
-                if (newName.isEmpty() || newUser.isEmpty()) {
-                    FramelessModalDialog::notice(u"Validasi"_s, u"Nama lengkap dan username wajib diisi."_s,
-                                                 mode_, host);
-                    return;
-                }
-                if (!newPass.isEmpty() && newPass != confirmPass) {
-                    FramelessModalDialog::notice(u"Validasi"_s, u"Konfirmasi password baru tidak sama."_s,
-                                                 mode_, host);
-                    return;
-                }
-
-                const QString accountId = session_.accountId;
-                core::AsyncTaskRunner::run(
-                    host,
-                    [accountId, newName, newUser, oldPass, newPass]() {
-                        return modules::auth::AuthRepository().updateSelfProfile(accountId, newName, newUser,
-                                                                                 oldPass, newPass);
-                    },
-                    [this, host, newName, newUser, oldPassE, newPassE, confirmPassE](const database::DbResult& res) {
-                        if (!res.ok) {
-                            FramelessModalDialog::notice(u"Gagal Menyimpan"_s, res.error, mode_, host);
-                            return;
-                        }
-                        session_.fullName = newName;
-                        session_.username = newUser;
-                        userNameLbl_->setText(newName);
-                        userRoleLbl_->setText(u"%1 · %2"_s.arg(session_.employeeCode, newUser));
-                        const QStringList parts = newName.split(' ', Qt::SkipEmptyParts);
-                        QString initials;
-                        for (int i = 0; i < parts.size() && i < 2; ++i) initials.append(parts[i].left(1).toUpper());
-                        if (initials.isEmpty()) initials = u"MS"_s;
-                        avatarBtn_->setText(initials);
-                        oldPassE->clear();
-                        newPassE->clear();
-                        confirmPassE->clear();
-                        FramelessModalDialog::notice(u"Profil Diperbarui"_s,
-                                                     u"Profil akun Anda berhasil disimpan."_s, mode_, host);
-                    });
+    auto* tab = new auth::MyProfileTab(session_, mode_, tabWidget_);
+    tab->setProperty("tabKey", tabKey);
+    connect(tab, &auth::MyProfileTab::profileUpdated, this,
+            [this](const QString& newName, const QString& newUser) {
+                session_.fullName = newName;
+                session_.username = newUser;
+                userNameLbl_->setText(newName);
+                userRoleLbl_->setText(u"%1 · %2"_s.arg(session_.employeeCode, newUser));
+                const QStringList parts = newName.split(' ', Qt::SkipEmptyParts);
+                QString initials;
+                for (int i = 0; i < parts.size() && i < 2; ++i) initials.append(parts[i].left(1).toUpper());
+                if (initials.isEmpty()) initials = u"MS"_s;
+                avatarBtn_->setText(initials);
             });
 
-    const int idx = tabWidget_->addTab(host, u"Profil Saya"_s);
+    const int idx = tabWidget_->addTab(tab, u"Profil Saya"_s);
     attachTabCloseButton(idx);
     tabWidget_->setCurrentIndex(idx);
 }
