@@ -12,6 +12,7 @@
 #include <QDoubleSpinBox>
 #include <QGridLayout>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPointer>
 #include <QPushButton>
 #include <QTableWidget>
@@ -116,7 +117,9 @@ void TaxConfigListTab::openForm(const modules::master::TaxConfigRecord* existing
     typeC->addItems({u"PERCENTAGE"_s, u"FIXED"_s, u"PROGRESSIVE"_s});
     if (isEdit) typeC->setCurrentText(existing->taxType);
     auto* rateS = new QDoubleSpinBox(f.body);
-    rateS->setRange(0.0, 100.0);
+    rateS->setLocale(QLocale(QLocale::Indonesian, QLocale::Indonesia));
+    rateS->setGroupSeparatorShown(true);
+    rateS->setRange(0.0, 999999999.0);
     rateS->setDecimals(2);
     rateS->setValue(isEdit ? existing->rate : 0.0);
     auto* dedSwitch = new ToggleSwitch(f.body);

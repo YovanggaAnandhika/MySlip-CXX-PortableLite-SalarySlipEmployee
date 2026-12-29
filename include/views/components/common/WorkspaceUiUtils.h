@@ -116,6 +116,10 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
 QWidget* makeFieldBlock(const QString& labelText, QWidget* inputWidget, QWidget* parent, bool required = false);
 QWidget* makeToggleBlock(const QString& labelText, QWidget* toggleWidget, QWidget* parent);
 
+void attachCurrencyGrouping(QLineEdit* edit);
+double parseGroupedCurrency(const QString& text);
+QString formatGroupedNumber(qint64 amount);
+
 struct FormTabScaffold {
     QVBoxLayout* rootLayout{nullptr};
     QWidget* headerBar{nullptr};

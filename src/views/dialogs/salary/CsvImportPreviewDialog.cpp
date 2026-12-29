@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -42,6 +43,8 @@ CsvImportPreviewDialog::CsvImportPreviewDialog(const QString& corpId, const QStr
     yearSpin_->setValue(QDate::currentDate().year());
 
     ppnSpin_ = new QDoubleSpinBox(bodyWidget());
+    ppnSpin_->setLocale(QLocale(QLocale::Indonesian, QLocale::Indonesia));
+    ppnSpin_->setGroupSeparatorShown(true);
     ppnSpin_->setRange(0.0, 100.0);
     ppnSpin_->setDecimals(2);
     ppnSpin_->setValue(0.0);

@@ -2,14 +2,17 @@
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/salary/PdfSlipGenerator.h"
 #include "views/components/auth/AccountPages.h"
 #include "views/components/common/PaginationBar.h"
+#include "views/components/common/WorkspaceUiUtils.h"
 #include "views/components/common/tabs/LazySubTabHost.h"
 #include "views/components/master/MasterPanel.h"
 #include "views/pages/workspace/SalaryWorkspacePage.h"
 #include "views/pages/workspace/WorkspaceTabWidgets.h"
 
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTabBar>
 #include <QTableWidget>
@@ -128,6 +131,16 @@ private slots:
         }, 3000));
 
         db.close();
+    }
+
+    void testCurrencyGroupingLiveAndText() {
+        QLineEdit edit;
+        views::ui_utils::attachCurrencyGrouping(&edit);
+        QTest::keyClicks(&edit, u"5000000"_s);
+        QCOMPARE(edit.text(), u"5.000.000"_s);
+        QCOMPARE(views::ui_utils::parseGroupedCurrency(edit.text()), 5000000.0);
+        QCOMPARE(views::ui_utils::formatGroupedNumber(123456789), u"123.456.789"_s);
+        QCOMPARE(modules::salary::PdfSlipGenerator::formatCurrencyId(319675000.0), u"Rp 319.675.000"_s);
     }
 };
 

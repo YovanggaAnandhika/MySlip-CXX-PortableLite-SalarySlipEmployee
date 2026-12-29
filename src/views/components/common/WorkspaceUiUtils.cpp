@@ -21,6 +21,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
@@ -1037,6 +1038,62 @@ bool ensureTenantForAction(const QString& currentCorpId, const QString& currentB
         outBranchId = dlg.selectedId();
     }
     return true;
+}
+
+QString formatGroupedNumber(qint64 amount) {
+    const QLocale idLocale(QLocale::Indonesian, QLocale::Indonesia);
+    return idLocale.toString(amount);
+}
+
+double parseGroupedCurrency(const QString& text) {
+    QString digits;
+    digits.reserve(text.size());
+    for (const QChar ch : text) {
+        if (ch.isDigit()) digits.append(ch);
+    }
+    return digits.isEmpty() ? 0.0 : digits.toDouble();
+}
+
+void attachCurrencyGrouping(QLineEdit* edit) {
+    if (!edit) return;
+    edit->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    QObject::connect(edit, &QLineEdit::textEdited, edit, [edit](const QString& raw) {
+        const int cursorPos = edit->cursorPosition();
+        int digitsRightOfCursor = 0;
+        for (int i = cursorPos; i < raw.size(); ++i) {
+            if (raw[i].isDigit()) ++digitsRightOfCursor;
+        }
+
+        QString digits;
+        digits.reserve(raw.size());
+        for (const QChar ch : raw) {
+            if (ch.isDigit()) digits.append(ch);
+        }
+
+        QString formatted;
+        if (!digits.isEmpty()) {
+            const qint64 val = digits.toLongLong();
+            formatted = formatGroupedNumber(val);
+        }
+
+        if (formatted != raw) {
+            edit->blockSignals(true);
+            edit->setText(formatted);
+            edit->blockSignals(false);
+        }
+
+        int newPos = formatted.size();
+        int seenRight = 0;
+        for (int i = formatted.size() - 1; i >= 0; --i) {
+            if (seenRight == digitsRightOfCursor) {
+                newPos = i + 1;
+                break;
+            }
+            if (formatted[i].isDigit()) ++seenRight;
+            if (i == 0 && seenRight == digitsRightOfCursor) newPos = 0;
+        }
+        edit->setCursorPosition(qBound(0, newPos, formatted.size()));
+    });
 }
 
 } // namespace salaryreport::views::ui_utils
