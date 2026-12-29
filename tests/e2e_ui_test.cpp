@@ -60,6 +60,21 @@ private slots:
 
         auto* tabs = page.findChild<views::WorkspaceTabWidget*>(u"WorkspaceTabs"_s);
         QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 0); // Default first login: no open tabs
+        QVERIFY(tabs->findChildren<QPushButton*>().isEmpty()); // Empty state has no buttons
+
+        // Opening a module from sidebar opens tab aligned to the left
+        auto* firstNav = page.findChild<QPushButton*>(u"SidebarNavBtn"_s);
+        if (!firstNav) {
+            for (auto* b : page.findChildren<QPushButton*>()) {
+                if (b->text().contains(u"Data Gaji"_s)) {
+                    firstNav = b;
+                    break;
+                }
+            }
+        }
+        QVERIFY(firstNav != nullptr);
+        firstNav->click();
         QVERIFY(tabs->count() >= 1);
         QCOMPARE(tabs->tabBar()->tabRect(0).left(), 0);
 

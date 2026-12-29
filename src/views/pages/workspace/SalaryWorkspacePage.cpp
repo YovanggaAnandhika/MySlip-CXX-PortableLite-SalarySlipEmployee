@@ -734,9 +734,7 @@ void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& ses
     avatarBtn_->setText(initials);
     loadCorpBranchSelectors();
     updateSidebarPermissions();
-    if (tabWidget_->count() == 0) {
-        openOrFocusModuleTab(0, u"Data Gaji"_s);
-    }
+    tabWidget_->setEmptyState(tabWidget_->count() == 0);
 }
 
 void SalaryWorkspacePage::loadCorpBranchSelectors() {
