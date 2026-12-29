@@ -372,7 +372,6 @@ SuperAdminSeedDialog::SuperAdminSeedDialog(ThemeMode theme, QWidget* parent) : Q
     usernameEdit_->setObjectName(u"SeedAdminUserEdit"_s);
     usernameEdit_->setFixedHeight(40);
     usernameEdit_->setText(u"superadmin"_s);
-    usernameEdit_->setPlaceholderText(u"Contoh: superadmin"_s);
     form->addWidget(usernameEdit_);
 
     auto* lblPass = new QLabel(u"PASSWORD SUPER ADMIN *"_s, body);
@@ -381,7 +380,6 @@ SuperAdminSeedDialog::SuperAdminSeedDialog(ThemeMode theme, QWidget* parent) : Q
     passwordEdit_ = new QLineEdit(body);
     passwordEdit_->setObjectName(u"SeedAdminPassEdit"_s);
     passwordEdit_->setFixedHeight(40);
-    passwordEdit_->setPlaceholderText(u"Minimal 4 karakter"_s);
     attachPasswordToggle(passwordEdit_);
     form->addWidget(passwordEdit_);
 
@@ -391,7 +389,6 @@ SuperAdminSeedDialog::SuperAdminSeedDialog(ThemeMode theme, QWidget* parent) : Q
     confirmEdit_ = new QLineEdit(body);
     confirmEdit_->setObjectName(u"SeedAdminConfirmEdit"_s);
     confirmEdit_->setFixedHeight(40);
-    confirmEdit_->setPlaceholderText(u"Ulangi password..."_s);
     attachPasswordToggle(confirmEdit_);
     form->addWidget(confirmEdit_);
 

@@ -167,7 +167,6 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbRow->setSpacing(8);
     dbPathEdit_ = new QLineEdit(box1);
     dbPathEdit_->setFixedHeight(44);
-    dbPathEdit_->setPlaceholderText(u"/path/to/myslip.db"_s);
     auto* browseBtn = new QPushButton(u"Pilih"_s, box1);
     browseBtn->setFixedHeight(44);
     browseBtn->setMinimumWidth(88);
@@ -217,7 +216,6 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbPassEdit_ = new QLineEdit(box2);
     dbPassEdit_->setObjectName(u"DbPassEdit"_s);
     dbPassEdit_->setFixedHeight(44);
-    dbPassEdit_->setPlaceholderText(u"Minimal 4 karakter (wajib)"_s);
     attachPasswordToggle(dbPassEdit_);
     p2Lay->addWidget(dbPassEdit_);
 
@@ -245,7 +243,6 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbPassConfirmEdit_ = new QLineEdit(box2);
     dbPassConfirmEdit_->setObjectName(u"DbPassConfirmEdit"_s);
     dbPassConfirmEdit_->setFixedHeight(44);
-    dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
     attachPasswordToggle(dbPassConfirmEdit_);
     p2Lay->addWidget(dbPassConfirmEdit_);
 

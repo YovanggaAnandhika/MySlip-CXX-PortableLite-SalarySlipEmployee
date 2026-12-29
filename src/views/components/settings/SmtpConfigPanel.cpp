@@ -111,7 +111,6 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
 
     auto* nameE = new QLineEdit(isEdit ? existing->name : u"SMTP HRD"_s, f.body);
     auto* hostE = new QLineEdit(isEdit ? existing->host : QString(), f.body);
-    hostE->setPlaceholderText(u"smtp.gmail.com / mail.perusahaan.co.id"_s);
     auto* portS = new QSpinBox(f.body);
     portS->setRange(1, 65535);
     portS->setValue(isEdit ? existing->port : 587);
