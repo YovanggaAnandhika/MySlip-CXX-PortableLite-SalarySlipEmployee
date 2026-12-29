@@ -73,6 +73,17 @@ struct TableContextCallbacks {
     std::function<void(int row)> onDetail;
     std::function<void()> onDeleteAll;
     QString deleteAllPermission{QStringLiteral("system.delete_all")};
+    QStringList addPermissions;
+    QStringList editPermissions;
+    QStringList deletePermissions;
+    QStringList detailPermissions;
+    QStringList openPermissions;
+};
+
+struct ScaffoldPermissions {
+    QStringList addPerms;
+    QStringList editPerms;
+    QStringList deletePerms;
 };
 
 void attachTableContextMenu(QTableWidget* table, const TableContextCallbacks& cb);
@@ -109,13 +120,15 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                          const std::function<void(int)>& onDelete,
                                          const std::function<void(int)>& onDetail = {},
                                          PaginationBar** outPagination = nullptr,
-                                         const std::function<void()>& onDeleteAll = {});
+                                         const std::function<void()>& onDeleteAll = {},
+                                         const ScaffoldPermissions& perms = {});
 
 QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int stretchCol,
                                 const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
                                 const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete,
                                 PaginationBar** outPagination = nullptr,
-                                const std::function<void()>& onDeleteAll = {});
+                                const std::function<void()>& onDeleteAll = {},
+                                const ScaffoldPermissions& perms = {});
 
 QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent);
 

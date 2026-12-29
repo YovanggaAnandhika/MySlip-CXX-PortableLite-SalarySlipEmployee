@@ -55,7 +55,10 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
                     [this](const database::DbResult&) { refresh(); });
             }
         },
-        {}, &pagination_);
+        {}, &pagination_, {},
+        {{u"master.account.manage"_s, u"auth.account.create"_s},
+         {u"master.account.manage"_s, u"auth.account.edit"_s},
+         {u"master.account.manage"_s, u"auth.account.delete"_s}});
     refresh();
 }
 

@@ -42,7 +42,8 @@ SmtpConfigPanel::SmtpConfigPanel(const QString& corpId, const QString& branchId,
                 refresh();
             }
         },
-        {}, &pagination_);
+        {}, &pagination_, {},
+        {{u"config.smtp.manage"_s}, {u"config.smtp.manage"_s}, {u"config.smtp.manage"_s}});
     refresh();
 }
 

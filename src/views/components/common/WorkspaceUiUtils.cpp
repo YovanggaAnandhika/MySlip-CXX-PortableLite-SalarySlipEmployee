@@ -506,26 +506,30 @@ void attachTableContextMenu(QTableWidget* table, const TableContextCallbacks& cb
         const QColor normalCol = QGuiApplication::palette().color(QPalette::Text);
         const QColor dangerCol(u"#EF4444"_s);
 
+        auto hasPerms = [](const QStringList& list) {
+            return list.isEmpty() || modules::auth::AuthService::hasAnyPermission(list);
+        };
+
         QMenu menu(table);
-        if (cb.onOpen && row >= 0) {
+        if (cb.onOpen && row >= 0 && hasPerms(cb.openPermissions)) {
             auto* openAct = menu.addAction(makeMenuIcon(MenuIconKind::OpenTab, normalCol),
                                            cb.openLabel.isEmpty() ? u"Buka Detail"_s : cb.openLabel);
             QObject::connect(openAct, &QAction::triggered, table, [cb, row]() { cb.onOpen(row); });
         }
-        if (cb.onDetail && row >= 0) {
+        if (cb.onDetail && row >= 0 && hasPerms(cb.detailPermissions)) {
             auto* detailAct = menu.addAction(makeMenuIcon(MenuIconKind::Preview, normalCol),
                                              cb.detailLabel.isEmpty() ? u"Lihat Detail"_s : cb.detailLabel);
             QObject::connect(detailAct, &QAction::triggered, table, [cb, row]() { cb.onDetail(row); });
         }
-        if (cb.onAdd) {
+        if (cb.onAdd && hasPerms(cb.addPermissions)) {
             auto* addAct = menu.addAction(makeMenuIcon(MenuIconKind::Add, normalCol), u"Tambah Baru"_s);
             QObject::connect(addAct, &QAction::triggered, table, [cb]() { cb.onAdd(); });
         }
-        if (cb.onEdit && row >= 0) {
+        if (cb.onEdit && row >= 0 && hasPerms(cb.editPermissions)) {
             auto* editAct = menu.addAction(makeMenuIcon(MenuIconKind::Edit, normalCol), u"Ubah / Edit"_s);
             QObject::connect(editAct, &QAction::triggered, table, [cb, row]() { cb.onEdit(row); });
         }
-        if (cb.onDelete && row >= 0) {
+        if (cb.onDelete && row >= 0 && hasPerms(cb.deletePermissions)) {
             menu.addSeparator();
             auto* delAct = menu.addAction(makeMenuIcon(MenuIconKind::Delete, dangerCol), u"Hapus"_s);
             QObject::connect(delAct, &QAction::triggered, table, [cb, row]() { cb.onDelete(row); });
@@ -909,7 +913,8 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                          const std::function<void(int)>& onDelete,
                                          const std::function<void(int)>& onDetail,
                                          PaginationBar** outPagination,
-                                         const std::function<void()>& onDeleteAll) {
+                                         const std::function<void()>& onDeleteAll,
+                                         const ScaffoldPermissions& perms) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -925,6 +930,12 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     auto* refBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang"_s, headerBar);
     auto* delBtn = createIconActionBtn(MenuIconKind::Delete, u"Hapus Terpilih"_s, headerBar, false, true);
     auto* addBtn = createIconActionBtn(MenuIconKind::Add, addTip, headerBar, true);
+    const bool canAdd = perms.addPerms.isEmpty() || modules::auth::AuthService::hasAnyPermission(perms.addPerms);
+    const bool canEdit = perms.editPerms.isEmpty() || modules::auth::AuthService::hasAnyPermission(perms.editPerms);
+    const bool canDelete =
+        perms.deletePerms.isEmpty() || modules::auth::AuthService::hasAnyPermission(perms.deletePerms);
+    addBtn->setVisible(canAdd);
+    delBtn->setVisible(canDelete);
     bar->addWidget(refBtn);
     bar->addWidget(delBtn);
     bar->addWidget(addBtn);
@@ -954,11 +965,11 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     QObject::connect(delBtn, &QPushButton::clicked, host, [table, mappedDelete]() {
         if (table->currentRow() >= 0 && mappedDelete) mappedDelete(table->currentRow());
     });
-    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit, mappedDetail](int r, int) {
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit, mappedDetail, canEdit](int r, int) {
         if (r < 0) return;
         if (mappedDetail) {
             mappedDetail(r);
-        } else if (mappedEdit) {
+        } else if (mappedEdit && canEdit) {
             mappedEdit(r);
         }
     });
@@ -968,7 +979,10 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
                                      .onRefresh = onRefresh,
                                      .detailLabel = u"Lihat Detail & Preview"_s,
                                      .onDetail = mappedDetail,
-                                     .onDeleteAll = onDeleteAll});
+                                     .onDeleteAll = onDeleteAll,
+                                     .addPermissions = perms.addPerms,
+                                     .editPermissions = perms.editPerms,
+                                     .deletePermissions = perms.deletePerms});
     return table;
 }
 
@@ -976,7 +990,8 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
                                 const std::function<void()>& onRefresh, const std::function<void()>& onAdd,
                                 const std::function<void(int)>& onEdit, const std::function<void(int)>& onDelete,
                                 PaginationBar** outPagination,
-                                const std::function<void()>& onDeleteAll) {
+                                const std::function<void()>& onDeleteAll,
+                                const ScaffoldPermissions& perms) {
     auto* root = new QVBoxLayout(host);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -997,12 +1012,18 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     QObject::connect(pg, &PaginationBar::pageChanged, host, [onRefresh](int, int) {
         if (onRefresh) onRefresh();
     });
-    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit](int r, int) {
-        if (r >= 0 && mappedEdit) mappedEdit(r);
+    const bool canEdit = perms.editPerms.isEmpty() || modules::auth::AuthService::hasAnyPermission(perms.editPerms);
+    QObject::connect(table, &QTableWidget::cellDoubleClicked, host, [mappedEdit, canEdit](int r, int) {
+        if (r >= 0 && mappedEdit && canEdit) mappedEdit(r);
     });
-    attachTableContextMenu(
-        table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh,
-                .onDeleteAll = onDeleteAll});
+    attachTableContextMenu(table, {.onAdd = onAdd,
+                                     .onEdit = mappedEdit,
+                                     .onDelete = mappedDelete,
+                                     .onRefresh = onRefresh,
+                                     .onDeleteAll = onDeleteAll,
+                                     .addPermissions = perms.addPerms,
+                                     .editPermissions = perms.editPerms,
+                                     .deletePermissions = perms.deletePerms});
     return table;
 }
 
