@@ -36,6 +36,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_sync_del_accounts_role AFTER DELETE ON accounts_role BEGIN
     INSERT INTO sync_outbox(table_name, record_id, op, payload_json) VALUES('accounts_role', OLD.account_id || '_' || OLD.role_id, 'DELETE', '{}');
 END;
+CREATE TRIGGER IF NOT EXISTS trg_sync_del_accounts_role_permissions AFTER DELETE ON accounts_role_permissions BEGIN
+    INSERT INTO sync_outbox(table_name, record_id, op, payload_json) VALUES('accounts_role_permissions', OLD.role_id || '_' || OLD.permission_id, 'DELETE', '{}');
+END;
 CREATE TRIGGER IF NOT EXISTS trg_sync_del_accounts_permissions_lists AFTER DELETE ON accounts_permissions_lists BEGIN
     INSERT INTO sync_outbox(table_name, record_id, op, payload_json) VALUES('accounts_permissions_lists', OLD.id, 'DELETE', '{}');
 END;

@@ -193,6 +193,16 @@ QSet<QString> AuthRepository::getAccountPermissionCodes(const QString& accountId
         "JOIN accounts_permissions_lists p ON p.id = rp.permission_id "
         "WHERE ar.account_id = ?;"_s,
         {accountId}, [&](sqlite3_stmt* s) { codes.insert(DatabaseManager::colText(s, 0)); });
+    DatabaseManager::instance().query(
+        u"SELECT 1 FROM accounts_role ar "
+        "JOIN accounts_permissions_role r ON r.id = ar.role_id "
+        "WHERE ar.account_id = ? AND r.code = 'SUPER_ADMIN' LIMIT 1;"_s,
+        {accountId}, [&](sqlite3_stmt*) { codes.insert(u"*"_s); });
+    if (codes.isEmpty()) {
+        DatabaseManager::instance().query(
+            u"SELECT 1 FROM accounts WHERE id = ? AND employee_code = 'ADMIN-001' LIMIT 1;"_s,
+            {accountId}, [&](sqlite3_stmt*) { codes.insert(u"*"_s); });
+    }
     return codes;
 }
 

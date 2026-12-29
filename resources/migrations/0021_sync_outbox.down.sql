@@ -9,6 +9,7 @@ DROP TRIGGER IF EXISTS trg_sync_del_tax_configs;
 DROP TRIGGER IF EXISTS trg_sync_del_salary_components;
 DROP TRIGGER IF EXISTS trg_sync_del_accounts_sessions;
 DROP TRIGGER IF EXISTS trg_sync_del_accounts_permissions_lists;
+DROP TRIGGER IF EXISTS trg_sync_del_accounts_role_permissions;
 DROP TRIGGER IF EXISTS trg_sync_del_accounts_role;
 DROP TRIGGER IF EXISTS trg_sync_del_accounts_permissions_role;
 DROP TRIGGER IF EXISTS trg_sync_del_accounts;

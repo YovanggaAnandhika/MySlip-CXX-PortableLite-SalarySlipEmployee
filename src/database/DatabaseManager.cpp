@@ -157,6 +157,9 @@ void DatabaseManager::flushPendingOutbox() {
             if (ev.tableName == QLatin1String("accounts_role")) {
                 recordId = QStringLiteral("%1_%2").arg(obj.value(QLatin1String("account_id")).toString(),
                                                        obj.value(QLatin1String("role_id")).toString());
+            } else if (ev.tableName == QLatin1String("accounts_role_permissions")) {
+                recordId = QStringLiteral("%1_%2").arg(obj.value(QLatin1String("role_id")).toString(),
+                                                       obj.value(QLatin1String("permission_id")).toString());
             } else if (ev.tableName == QLatin1String("app_settings")) {
                 recordId = obj.value(QLatin1String("key")).toString();
             } else {

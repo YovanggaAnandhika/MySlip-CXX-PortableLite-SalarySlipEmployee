@@ -169,6 +169,7 @@ int FirestoreSyncEngine::backfillAllTablesToOutbox() {
         "accounts_permissions_role",
         "accounts_role",
         "accounts_permissions_lists",
+        "accounts_role_permissions",
         "accounts_sessions",
         "salary_components",
         "tax_configs",
@@ -206,6 +207,9 @@ int FirestoreSyncEngine::backfillAllTablesToOutbox() {
                 QString recId;
                 if (tbl == u"accounts_role"_s) {
                     recId = u"%1_%2"_s.arg(obj.value(u"account_id"_s).toString(), obj.value(u"role_id"_s).toString());
+                } else if (tbl == u"accounts_role_permissions"_s) {
+                    recId = u"%1_%2"_s.arg(obj.value(u"role_id"_s).toString(),
+                                           obj.value(u"permission_id"_s).toString());
                 } else if (tbl == u"app_settings"_s) {
                     recId = obj.value(u"key"_s).toString();
                 } else {
@@ -551,6 +555,8 @@ bool FirestoreSyncEngine::pullOnce() {
                 QString conflictTarget = u"(\"id\")"_s;
                 if (tbl == u"accounts_role"_s) {
                     conflictTarget = u"(\"account_id\", \"role_id\")"_s;
+                } else if (tbl == u"accounts_role_permissions"_s) {
+                    conflictTarget = u"(\"role_id\", \"permission_id\")"_s;
                 } else if (tbl == u"app_settings"_s) {
                     conflictTarget = u"(\"key\")"_s;
                 }
@@ -573,6 +579,12 @@ bool FirestoreSyncEngine::pullOnce() {
                     const int sep = sid.indexOf(QLatin1Char('_'));
                     if (sep > 0) {
                         db.execPrepared(u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s,
+                                        {sid.left(sep), sid.mid(sep + 1)});
+                    }
+                } else if (tbl == u"accounts_role_permissions"_s) {
+                    const int sep = sid.indexOf(QLatin1Char('_'));
+                    if (sep > 0) {
+                        db.execPrepared(u"DELETE FROM accounts_role_permissions WHERE role_id=? AND permission_id=?;"_s,
                                         {sid.left(sep), sid.mid(sep + 1)});
                     }
                 } else if (tbl == u"app_settings"_s) {
