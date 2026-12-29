@@ -11,6 +11,7 @@
 #include "views/components/salary/detail/SalarySlipDetailTab.h"
 #include "views/components/settings/SmtpConfigPanel.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
+#include "views/dialogs/common/OptionPickerDialog.h"
 #include "views/pages/workspace/WorkspaceTabWidgets.h"
 #include "views/theme/HiDpiIconFactory.h"
 
@@ -26,6 +27,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QSplitter>
 #include <QStyle>
 #include <QTabBar>
@@ -266,39 +268,42 @@ void SalaryWorkspacePage::setupHeaderBar() {
     brandAreaLayout->addStretch(1);
     brandAreaLayout->addWidget(sidebarToggleBtn_);
 
-    corpCombo_ = new QComboBox(leftWrap);
-    corpCombo_->setMinimumWidth(145);
-    corpCombo_->setFixedHeight(30);
-    branchCombo_ = new QComboBox(leftWrap);
-    branchCombo_->setMinimumWidth(130);
-    branchCombo_->setFixedHeight(30);
+    auto* tenantSwitchBox = new QWidget(leftWrap);
+    auto* tenantSwitchLayout = new QHBoxLayout(tenantSwitchBox);
+    tenantSwitchLayout->setContentsMargins(0, 0, 0, 0);
+    tenantSwitchLayout->setSpacing(6);
 
-    connect(corpCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        if (idx < 0) return;
-        activeCorpId_ = corpCombo_->currentData().toString();
-        activeCorpName_ = corpCombo_->currentText();
-        modules::organization::OrganizationRepository orgRepo;
-        branchCombo_->blockSignals(true);
-        branchCombo_->clear();
-        for (const auto& b : orgRepo.listBranches(activeCorpId_)) {
-            branchCombo_->addItem(b.name, b.id);
-        }
-        branchCombo_->blockSignals(false);
-        if (branchCombo_->count() > 0) {
-            activeBranchId_ = branchCombo_->currentData().toString();
-            activeBranchName_ = branchCombo_->currentText();
-        }
-    });
+    auto* tenantBtn = new ModernIconButton(IconKind::Building, u"F9"_s, u"Pilih Perusahaan / Cabang [F9]"_s,
+                                           tenantSwitchBox);
+    tenantBtn->setObjectName(u"WsTenantSwitchBtn"_s);
+    tenantBtn->applyTheme(mode_);
+    tenantSwitchBtn_ = tenantBtn;
+    connect(tenantBtn, &QPushButton::clicked, this, &SalaryWorkspacePage::openTenantSwitcher);
 
-    connect(branchCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        if (idx < 0) return;
-        activeBranchId_ = branchCombo_->currentData().toString();
-        activeBranchName_ = branchCombo_->currentText();
-    });
+    auto* tenantInfoBox = new QFrame(tenantSwitchBox);
+    tenantInfoBox->setObjectName(u"HeaderTenantBox"_s);
+    auto* tenantInfoCol = new QVBoxLayout(tenantInfoBox);
+    tenantInfoCol->setContentsMargins(2, 0, 4, 0);
+    tenantInfoCol->setSpacing(0);
+    tenantInfoCol->addStretch(1);
+    tenantCorpLbl_ = new QLabel(u"-"_s, tenantInfoBox);
+    tenantCorpLbl_->setStyleSheet(u"font-size: 12px; font-weight: 700;"_s);
+    tenantBranchLbl_ = new QLabel(u"-"_s, tenantInfoBox);
+    tenantBranchLbl_->setObjectName(u"MutedLbl"_s);
+    tenantBranchLbl_->setStyleSheet(u"font-size: 10px; font-weight: 600;"_s);
+    tenantInfoCol->addWidget(tenantCorpLbl_);
+    tenantInfoCol->addWidget(tenantBranchLbl_);
+    tenantInfoCol->addStretch(1);
+
+    tenantSwitchLayout->addWidget(tenantBtn, 0, Qt::AlignVCenter);
+    tenantSwitchLayout->addWidget(tenantInfoBox, 0, Qt::AlignVCenter);
+
+    auto* f9Shortcut = new QShortcut(QKeySequence(Qt::Key_F9), this);
+    f9Shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(f9Shortcut, &QShortcut::activated, this, &SalaryWorkspacePage::openTenantSwitcher);
 
     leftWrapLayout->addWidget(headerBrandArea_);
-    leftWrapLayout->addWidget(corpCombo_);
-    leftWrapLayout->addWidget(branchCombo_);
+    leftWrapLayout->addWidget(tenantSwitchBox);
     leftWrapLayout->addStretch(1);
 
     // Zona Tengah: Jam & Tanggal Realtime di Tengah Header
@@ -553,7 +558,9 @@ void SalaryWorkspacePage::setupFooterBar() {
     auto* verLbl = new QLabel(QStringLiteral("SALARYREPORT v" SALARYREPORT_APP_VERSION), footerBar_);
     verLbl->setObjectName(u"MutedLbl"_s);
     verLbl->setStyleSheet(u"font-size: 11px; font-weight: 600;"_s);
-    auto* hintLbl = new QLabel(u"2× Klik Baris: Detail & Preview  ·  Ctrl+W: Tutup Tab  ·  F7: Tema"_s, footerBar_);
+    auto* hintLbl = new QLabel(
+        u"F9: Ganti Perusahaan/Cabang  ·  2× Klik Baris: Detail & Preview  ·  Ctrl+W: Tutup Tab  ·  F7: Tema"_s,
+        footerBar_);
     hintLbl->setObjectName(u"MutedLbl"_s);
     hintLbl->setStyleSheet(u"font-size: 11px;"_s);
     footerStatusLbl_ = new QLabel(u"SQLCipher AES-256 Aktif"_s, footerBar_);
@@ -668,6 +675,9 @@ void SalaryWorkspacePage::applyHeaderVisuals() {
     if (trafficIconLbl_) {
         trafficIconLbl_->setPixmap(makeTrafficIconPixmap(c.textSecondary, dpr));
     }
+    if (auto* tb = qobject_cast<ModernIconButton*>(tenantSwitchBtn_)) {
+        tb->applyTheme(mode_);
+    }
     if (avatarBtn_) {
         avatarBtn_->setStyleSheet(
             u"QPushButton { background-color: %1; color: #FFFFFF; border: none; border-radius: 18px; "
@@ -728,34 +738,128 @@ void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& ses
 
 void SalaryWorkspacePage::loadCorpBranchSelectors() {
     modules::organization::OrganizationRepository orgRepo;
-    corpCombo_->blockSignals(true);
-    corpCombo_->clear();
-    int corpIdx = 0;
     const auto corps = orgRepo.listCorporations();
-    for (int i = 0; i < corps.size(); ++i) {
-        corpCombo_->addItem(corps[i].name, corps[i].id);
-        if (corps[i].id == activeCorpId_) corpIdx = i;
-    }
-    corpCombo_->setCurrentIndex(corpIdx);
-    corpCombo_->blockSignals(false);
-    if (corpCombo_->count() > 0) {
-        activeCorpId_ = corpCombo_->currentData().toString();
-        activeCorpName_ = corpCombo_->currentText();
+    if (activeCorpId_.isEmpty() && !corps.isEmpty()) {
+        activeCorpId_ = corps.first().id;
+        activeCorpName_ = corps.first().name;
+    } else {
+        for (const auto& c : corps) {
+            if (c.id == activeCorpId_) {
+                activeCorpName_ = c.name;
+                break;
+            }
+        }
     }
 
-    branchCombo_->blockSignals(true);
-    branchCombo_->clear();
-    int brIdx = 0;
     const auto branches = orgRepo.listBranches(activeCorpId_);
-    for (int i = 0; i < branches.size(); ++i) {
-        branchCombo_->addItem(branches[i].name, branches[i].id);
-        if (branches[i].id == activeBranchId_) brIdx = i;
+    if (activeBranchId_.isEmpty() && !branches.isEmpty()) {
+        activeBranchId_ = branches.first().id;
+        activeBranchName_ = branches.first().name;
+    } else {
+        bool foundBranch = false;
+        for (const auto& b : branches) {
+            if (b.id == activeBranchId_) {
+                activeBranchName_ = b.name;
+                foundBranch = true;
+                break;
+            }
+        }
+        if (!foundBranch && !branches.isEmpty()) {
+            activeBranchId_ = branches.first().id;
+            activeBranchName_ = branches.first().name;
+        }
     }
-    branchCombo_->setCurrentIndex(brIdx);
-    branchCombo_->blockSignals(false);
-    if (branchCombo_->count() > 0) {
-        activeBranchId_ = branchCombo_->currentData().toString();
-        activeBranchName_ = branchCombo_->currentText();
+
+    if (tenantCorpLbl_) tenantCorpLbl_->setText(activeCorpName_.isEmpty() ? u"Perusahaan"_s : activeCorpName_);
+    if (tenantBranchLbl_) tenantBranchLbl_->setText(activeBranchName_.isEmpty() ? u"-"_s : activeBranchName_);
+}
+
+void SalaryWorkspacePage::openTenantSwitcher() {
+    modules::organization::OrganizationRepository orgRepo;
+    const auto corps = orgRepo.listCorporations();
+    if (corps.isEmpty()) {
+        FramelessModalDialog::notice(u"Perusahaan Kosong"_s, u"Belum ada data perusahaan aktif."_s, mode_, this);
+        return;
+    }
+
+    const QString originCorpId = session_.corporationId;
+    const QString originCorpName = session_.corpName;
+    const QString originBranchId = session_.branchId;
+    const QString originBranchName = session_.branchName;
+    const bool isSwitched = (activeCorpId_ != originCorpId || activeBranchId_ != originBranchId);
+
+    QVector<OptionPickerDialog::Item> corpItems;
+    for (const auto& c : corps) {
+        corpItems.push_back({c.id, c.name, c.code});
+    }
+
+    OptionPickerDialog corpDlg(
+        u"Pilih Perusahaan"_s, u"Gunakan panah atas/bawah dan Enter untuk memilih perusahaan aktif."_s, corpItems,
+        activeCorpId_, isSwitched, mode_, this);
+    if (corpDlg.exec() != QDialog::Accepted) return;
+
+    if (corpDlg.resetRequested()) {
+        applyTenantContext(originCorpId, originCorpName, originBranchId, originBranchName);
+        return;
+    }
+
+    const QString targetCorpId = corpDlg.selectedId();
+    const QString targetCorpName = corpDlg.selectedTitle();
+    const auto branches = orgRepo.listBranches(targetCorpId);
+    if (branches.isEmpty()) {
+        FramelessModalDialog::notice(u"Cabang Kosong"_s, u"Perusahaan ini belum memiliki cabang."_s, mode_, this);
+        return;
+    }
+
+    QVector<OptionPickerDialog::Item> branchItems;
+    for (const auto& b : branches) {
+        branchItems.push_back({b.id, b.name, b.isHeadOffice ? u"%1 · Pusat"_s.arg(b.code) : b.code});
+    }
+
+    OptionPickerDialog branchDlg(
+        u"Pilih Cabang"_s,
+        u"Perusahaan: %1  ·  Gunakan panah atas/bawah dan Enter."_s.arg(targetCorpName), branchItems,
+        (activeCorpId_ == targetCorpId) ? activeBranchId_ : QString(), false, mode_, this);
+    if (branchDlg.exec() != QDialog::Accepted) return;
+
+    applyTenantContext(targetCorpId, targetCorpName, branchDlg.selectedId(), branchDlg.selectedTitle());
+}
+
+void SalaryWorkspacePage::applyTenantContext(const QString& corpId, const QString& corpName, const QString& branchId,
+                                            const QString& branchName) {
+    if (corpId.isEmpty() || branchId.isEmpty()) return;
+    activeCorpId_ = corpId;
+    activeCorpName_ = corpName;
+    activeBranchId_ = branchId;
+    activeBranchName_ = branchName;
+
+    if (tenantCorpLbl_) tenantCorpLbl_->setText(activeCorpName_);
+    if (tenantBranchLbl_) tenantBranchLbl_->setText(activeBranchName_);
+
+    if (!tabWidget_) return;
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        QWidget* w = tabWidget_->widget(i);
+        if (!w) continue;
+
+        const QString oldKey = w->property("tabKey").toString();
+        if (oldKey.startsWith(u"module:"_s)) {
+            const int modIdx = oldKey.section(':', 1, 1).toInt();
+            w->setProperty("tabKey", u"module:%1:%2:%3"_s.arg(modIdx).arg(activeCorpId_, activeBranchId_));
+        }
+
+        if (auto* batchPanel = qobject_cast<SalaryBatchListPanel*>(w)) {
+            batchPanel->setTenantContext(activeCorpId_, activeBranchId_, activeCorpName_, activeBranchName_);
+        } else if (auto* accPage = qobject_cast<auth::AccountListPage*>(w)) {
+            accPage->setTenantContext(activeCorpId_, activeBranchId_);
+        } else if (auto* rolePage = qobject_cast<auth::RoleListPage*>(w)) {
+            rolePage->setTenantContext(activeCorpId_, activeBranchId_);
+        } else if (auto* sessPage = qobject_cast<auth::SessionListPage*>(w)) {
+            sessPage->setTenantContext(activeCorpId_, activeBranchId_);
+        } else if (auto* masterPanel = qobject_cast<master::MasterPanel*>(w)) {
+            masterPanel->setTenantContext(activeCorpId_, activeBranchId_);
+        } else if (auto* smtpPanel = qobject_cast<SmtpConfigPanel*>(w)) {
+            smtpPanel->setTenantContext(activeCorpId_, activeBranchId_);
+        }
     }
 }
 

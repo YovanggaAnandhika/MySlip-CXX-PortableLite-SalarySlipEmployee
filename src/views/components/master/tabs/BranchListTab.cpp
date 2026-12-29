@@ -42,6 +42,10 @@ void BranchListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void BranchListTab::setTenantContext(const QString& corpId, const QString&) {
+    corpId_ = corpId;
+}
+
 void BranchListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listBranches(corpId_);
     table_->setRowCount(0);

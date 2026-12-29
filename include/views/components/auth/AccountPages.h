@@ -13,6 +13,7 @@ class AccountListPage : public QWidget {
     Q_OBJECT
 public:
     explicit AccountListPage(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent = nullptr);
+    void setTenantContext(const QString& corpId, const QString& branchId);
     void refresh();
 
 signals:
@@ -32,6 +33,7 @@ class RoleListPage : public QWidget {
     Q_OBJECT
 public:
     explicit RoleListPage(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent = nullptr);
+    void setTenantContext(const QString& corpId, const QString& branchId);
     void refresh();
 
 signals:
@@ -51,6 +53,7 @@ class SessionListPage : public QWidget {
     Q_OBJECT
 public:
     explicit SessionListPage(const QString& corpId, const QString& branchId, QWidget* parent = nullptr);
+    void setTenantContext(const QString& corpId, const QString& branchId);
     void refresh();
 
 signals:

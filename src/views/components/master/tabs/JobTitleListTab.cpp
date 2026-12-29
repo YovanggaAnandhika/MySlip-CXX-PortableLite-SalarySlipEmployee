@@ -42,6 +42,11 @@ void JobTitleListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void JobTitleListTab::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+}
+
 void JobTitleListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listJobTitles(corpId_, branchId_);
     table_->setRowCount(0);

@@ -44,6 +44,11 @@ void TaxConfigListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void TaxConfigListTab::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+}
+
 void TaxConfigListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listTaxConfigs(corpId_, branchId_);
     table_->setRowCount(0);

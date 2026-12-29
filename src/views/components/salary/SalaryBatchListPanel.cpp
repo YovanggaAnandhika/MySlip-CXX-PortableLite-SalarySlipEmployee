@@ -102,6 +102,15 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     refresh();
 }
 
+void SalaryBatchListPanel::setTenantContext(const QString& corpId, const QString& branchId, const QString& corpName,
+                                            const QString& branchName) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    corpName_ = corpName;
+    branchName_ = branchName;
+    refresh();
+}
+
 void SalaryBatchListPanel::refresh() {
     table_->setRowCount(0);
     modules::salary::SalaryRepository repo;

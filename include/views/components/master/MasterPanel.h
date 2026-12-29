@@ -14,6 +14,7 @@ class MasterPanel : public QWidget {
     Q_OBJECT
 public:
     explicit MasterPanel(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent = nullptr);
+    void setTenantContext(const QString& corpId, const QString& branchId);
 
 signals:
     void openFormTabRequested(const QString& tabKey, const QString& title, QWidget* formWidget);

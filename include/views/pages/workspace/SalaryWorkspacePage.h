@@ -45,6 +45,9 @@ private:
     void updateClock();
     void updateTelemetry();
     void applyHeaderVisuals();
+    void openTenantSwitcher();
+    void applyTenantContext(const QString& corpId, const QString& corpName, const QString& branchId,
+                            const QString& branchName);
     void loadCorpBranchSelectors();
     void updateSidebarPermissions();
     bool focusExistingTab(const QString& tabKey);
@@ -68,8 +71,9 @@ private:
     QLabel* brandTitleLbl_{nullptr};
     QLabel* brandSubLbl_{nullptr};
     QPushButton* sidebarToggleBtn_{nullptr};
-    QComboBox* corpCombo_{nullptr};
-    QComboBox* branchCombo_{nullptr};
+    QPushButton* tenantSwitchBtn_{nullptr};
+    QLabel* tenantCorpLbl_{nullptr};
+    QLabel* tenantBranchLbl_{nullptr};
     QLabel* clockDateLbl_{nullptr};
     QLabel* clockTimeLbl_{nullptr};
     QLabel* ramIconLbl_{nullptr};

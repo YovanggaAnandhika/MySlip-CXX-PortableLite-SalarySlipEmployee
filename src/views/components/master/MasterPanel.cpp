@@ -76,4 +76,12 @@ MasterPanel::MasterPanel(const QString& corpId, const QString& branchId, ThemeMo
     root->addWidget(tabHost_, 1);
 }
 
+void MasterPanel::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    if (tabHost_) {
+        tabHost_->setTenantContext(corpId_, branchId_);
+    }
+}
+
 } // namespace salaryreport::views::master

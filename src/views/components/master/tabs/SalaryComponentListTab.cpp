@@ -45,6 +45,11 @@ void SalaryComponentListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void SalaryComponentListTab::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+}
+
 void SalaryComponentListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listSalaryComponents(corpId_, branchId_);
     table_->setRowCount(0);

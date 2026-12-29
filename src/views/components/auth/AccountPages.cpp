@@ -46,6 +46,12 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
     refresh();
 }
 
+void AccountListPage::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    refresh();
+}
+
 void AccountListPage::refresh() {
     items_ = modules::auth::AuthRepository().listAccounts(corpId_, branchId_);
     table_->setRowCount(0);
@@ -196,6 +202,12 @@ RoleListPage::RoleListPage(const QString& corpId, const QString& branchId, Theme
     refresh();
 }
 
+void RoleListPage::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    refresh();
+}
+
 void RoleListPage::refresh() {
     items_ = modules::auth::AuthRepository().listRoles(corpId_, branchId_);
     table_->setRowCount(0);
@@ -334,6 +346,12 @@ void SessionListPage::openSessionDetail(int row) {
     auto* tab = createRecordDetailTab(u"Detail Sesi Login — %1"_s.arg(s.username),
                                       u"%1 · %2"_s.arg(s.fullName, s.deviceLabel), fields, this);
     emit openFormTabRequested(key, u"Sesi: %1"_s.arg(s.username), tab);
+}
+
+void SessionListPage::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    refresh();
 }
 
 void SessionListPage::refresh() {

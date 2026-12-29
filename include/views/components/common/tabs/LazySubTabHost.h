@@ -33,6 +33,7 @@ public:
     ISubTabPage* activePage();
 
     void refreshActive();
+    void setTenantContext(const QString& corpId, const QString& branchId);
     void triggerAdd();
     void bindAddButton(QPushButton* addBtn);
 

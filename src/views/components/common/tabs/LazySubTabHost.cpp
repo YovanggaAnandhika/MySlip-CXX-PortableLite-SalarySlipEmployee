@@ -108,6 +108,21 @@ void LazySubTabHost::refreshActive() {
     }
 }
 
+void LazySubTabHost::setTenantContext(const QString& corpId, const QString& branchId) {
+    const int cur = currentIndex();
+    for (int i = 0; i < descriptors_.size(); ++i) {
+        if (auto* page = pages_.value(i, nullptr)) {
+            page->setTenantContext(corpId, branchId);
+            dirty_.insert(i, i != cur);
+            if (i == cur) {
+                page->refreshData();
+            }
+        } else {
+            dirty_.insert(i, true);
+        }
+    }
+}
+
 void LazySubTabHost::triggerAdd() {
     if (ISubTabPage* page = activePage()) {
         page->onAddRequested();

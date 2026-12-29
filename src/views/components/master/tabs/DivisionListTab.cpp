@@ -42,6 +42,11 @@ void DivisionListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void DivisionListTab::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+}
+
 void DivisionListTab::refreshData() {
     items_ = modules::organization::OrganizationRepository().listDivisions(corpId_, branchId_);
     table_->setRowCount(0);

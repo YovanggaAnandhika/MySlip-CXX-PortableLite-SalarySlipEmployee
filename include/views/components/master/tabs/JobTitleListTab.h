@@ -19,6 +19,7 @@ public:
     void refreshData() override;
     QString addTooltip() const override;
     void onAddRequested() override;
+    void setTenantContext(const QString& corpId, const QString& branchId) override;
 
 private:
     void openForm(const modules::organization::JobTitleRecord* existing = nullptr);

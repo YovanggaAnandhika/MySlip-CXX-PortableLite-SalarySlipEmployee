@@ -45,6 +45,11 @@ void CsvMappingListTab::onAddRequested() {
     openForm(nullptr);
 }
 
+void CsvMappingListTab::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+}
+
 void CsvMappingListTab::refreshData() {
     items_ = modules::master::MasterConfigRepository().listCsvMappings(corpId_, branchId_);
     table_->setRowCount(0);

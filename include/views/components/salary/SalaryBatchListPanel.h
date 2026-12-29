@@ -15,6 +15,9 @@ public:
                                   const QString& branchName, const QString& accountId, ThemeMode mode,
                                   QWidget* parent = nullptr);
 
+    void setTenantContext(const QString& corpId, const QString& branchId, const QString& corpName,
+                          const QString& branchName);
+
 signals:
     void openBatchRequested(const QString& batchId, const QString& batchLabel);
     void openBlankSlipPreviewRequested();

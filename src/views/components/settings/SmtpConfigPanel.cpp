@@ -40,6 +40,12 @@ SmtpConfigPanel::SmtpConfigPanel(const QString& corpId, const QString& branchId,
     refresh();
 }
 
+void SmtpConfigPanel::setTenantContext(const QString& corpId, const QString& branchId) {
+    corpId_ = corpId;
+    branchId_ = branchId;
+    refresh();
+}
+
 void SmtpConfigPanel::refresh() {
     configs_ = modules::smtp::SmtpConfigRepository().listConfigs(corpId_, branchId_);
     table_->setRowCount(0);
