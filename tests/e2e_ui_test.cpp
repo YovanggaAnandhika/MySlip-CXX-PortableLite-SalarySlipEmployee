@@ -159,6 +159,9 @@ private slots:
         QCOMPARE(stepStack->currentIndex(), 0);
         auto edits = setupPage.findChildren<QLineEdit*>();
         QCOMPARE(edits.size(), 3); // DB path, passphrase, confirm passphrase
+        // Pressing Enter on Step 1 advances to Step 2
+        QTest::keyClick(&setupPage, Qt::Key_Return);
+        QCOMPARE(stepStack->currentIndex(), 1);
 
         views::LocalConfigDrawer drawer(views::ThemeMode::Light);
         QCOMPARE(drawer.findChildren<QLineEdit*>().size(), 0); // Text-only DB path, no passphrase input

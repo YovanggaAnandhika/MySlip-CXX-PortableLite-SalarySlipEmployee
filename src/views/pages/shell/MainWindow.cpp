@@ -102,6 +102,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
     qApp->setPalette(SalaryTheme::appPalette(mode_));
     qApp->setStyleSheet(SalaryTheme::buildStylesheet(mode_));
     loginPage_->setThemeMode(mode_);
+    initialSetupPage_->setThemeMode(mode_);
     workspacePage_->setThemeMode(mode_);
 }
 

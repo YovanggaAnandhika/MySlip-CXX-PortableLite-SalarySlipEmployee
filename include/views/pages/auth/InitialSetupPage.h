@@ -1,7 +1,10 @@
 #pragma once
 
+#include "views/theme/SalaryTheme.h"
+
 #include <QWidget>
 
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QProgressBar;
@@ -15,9 +18,13 @@ class InitialSetupPage : public QWidget {
 public:
     explicit InitialSetupPage(QWidget* parent = nullptr);
     void refreshFromConfig();
+    void setThemeMode(ThemeMode mode);
 
 signals:
     void setupCompleted();
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
 
 private slots:
     void goToStep(int step);
@@ -25,8 +32,14 @@ private slots:
     void onCreateSetup();
 
 private:
-    QLabel* step1Badge_{nullptr};
-    QLabel* step2Badge_{nullptr};
+    void updateStepVisuals();
+
+    ThemeMode mode_{ThemeMode::Light};
+    QWidget* topBar_{nullptr};
+    QWidget* bottomBar_{nullptr};
+    QLabel* stepCountLbl_{nullptr};
+    QWidget* dot1_{nullptr};
+    QWidget* dot2_{nullptr};
     QStackedWidget* stepStack_{nullptr};
     QLineEdit* dbPathEdit_{nullptr};
     QLineEdit* dbPassEdit_{nullptr};

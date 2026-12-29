@@ -8,8 +8,10 @@
 
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -20,87 +22,113 @@ using namespace Qt::StringLiterals;
 
 namespace salaryreport::views {
 
+namespace {
+
+QWidget* makeCenteredStepPage(QWidget* parent, QWidget*& outContentBox) {
+    auto* page = new QWidget(parent);
+    auto* outer = new QVBoxLayout(page);
+    outer->setContentsMargins(48, 24, 48, 24);
+    outer->addStretch(1);
+
+    auto* row = new QHBoxLayout();
+    row->addStretch(1);
+
+    outContentBox = new QWidget(page);
+    outContentBox->setMinimumWidth(460);
+    outContentBox->setMaximumWidth(620);
+    row->addWidget(outContentBox, 1);
+    row->addStretch(1);
+
+    outer->addLayout(row);
+    outer->addStretch(1);
+    return page;
+}
+
+} // namespace
+
 InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     setObjectName(u"InitialSetupPage"_s);
+    setFocusPolicy(Qt::StrongFocus);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 24, 24, 24);
-    root->addStretch(1);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
 
-    auto* centerRow = new QHBoxLayout();
-    centerRow->addStretch(1);
+    // Top bar (edge-to-edge full width)
+    topBar_ = new QWidget(this);
+    topBar_->setFixedHeight(68);
+    auto* topLay = new QHBoxLayout(topBar_);
+    topLay->setContentsMargins(32, 0, 32, 0);
+    topLay->setSpacing(12);
 
-    auto* formContainer = new QWidget(this);
-    formContainer->setFixedWidth(420);
-    auto* form = new QVBoxLayout(formContainer);
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(6);
-
-    auto* logoLbl = new QLabel(formContainer);
-    logoLbl->setFixedSize(48, 48);
+    auto* logoLbl = new QLabel(topBar_);
+    logoLbl->setFixedSize(36, 36);
     logoLbl->setAlignment(Qt::AlignCenter);
     {
-        QPixmap pm(96, 96);
+        QPixmap pm(72, 72);
         pm.fill(Qt::transparent);
         QPainter p(&pm);
         QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
-        renderer.render(&p, QRectF(0, 0, 96, 96));
+        renderer.render(&p, QRectF(0, 0, 72, 72));
         pm.setDevicePixelRatio(2.0);
         logoLbl->setPixmap(pm);
     }
 
-    auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), formContainer);
-    title->setStyleSheet(u"font-size: 22px; font-weight: 800; letter-spacing: 0.8px;"_s);
-    title->setAlignment(Qt::AlignCenter);
-
-    auto* sub = new QLabel(u"Konfigurasi awal database terenkripsi SQLCipher"_s, formContainer);
+    auto* brandCol = new QVBoxLayout();
+    brandCol->setContentsMargins(0, 0, 0, 0);
+    brandCol->setSpacing(1);
+    auto* title = new QLabel(u"Setup Awal %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), topBar_);
+    title->setStyleSheet(u"font-size: 16px; font-weight: 800; letter-spacing: 0.3px;"_s);
+    auto* sub = new QLabel(u"Database Terenkripsi SQLCipher"_s, topBar_);
     sub->setObjectName(u"MutedLbl"_s);
-    sub->setWordWrap(true);
-    sub->setAlignment(Qt::AlignCenter);
+    brandCol->addStretch(1);
+    brandCol->addWidget(title);
+    brandCol->addWidget(sub);
+    brandCol->addStretch(1);
 
-    form->addWidget(logoLbl, 0, Qt::AlignCenter);
-    form->addSpacing(4);
-    form->addWidget(title);
-    form->addWidget(sub);
-    form->addSpacing(14);
+    stepCountLbl_ = new QLabel(u"Langkah 1 dari 2"_s, topBar_);
+    stepCountLbl_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
-    // Stepper header
-    auto* stepperRow = new QHBoxLayout();
-    stepperRow->setSpacing(8);
-    step1Badge_ = new QLabel(u"1. Lokasi Database"_s, formContainer);
-    step1Badge_->setAlignment(Qt::AlignCenter);
-    step1Badge_->setFixedHeight(30);
-    auto* arrowLbl = new QLabel(u"→"_s, formContainer);
-    arrowLbl->setObjectName(u"MutedLbl"_s);
-    arrowLbl->setAlignment(Qt::AlignCenter);
-    step2Badge_ = new QLabel(u"2. Passphrase"_s, formContainer);
-    step2Badge_->setAlignment(Qt::AlignCenter);
-    step2Badge_->setFixedHeight(30);
-    stepperRow->addWidget(step1Badge_, 1);
-    stepperRow->addWidget(arrowLbl);
-    stepperRow->addWidget(step2Badge_, 1);
-    form->addLayout(stepperRow);
-    form->addSpacing(16);
+    topLay->addWidget(logoLbl);
+    topLay->addLayout(brandCol);
+    topLay->addStretch(1);
+    topLay->addWidget(stepCountLbl_);
+    root->addWidget(topBar_);
 
-    stepStack_ = new QStackedWidget(formContainer);
+    // Full-screen step content area
+    stepStack_ = new QStackedWidget(this);
 
     // Step 1: Database Location
-    auto* page1 = new QWidget(stepStack_);
-    auto* p1Lay = new QVBoxLayout(page1);
+    QWidget* box1 = nullptr;
+    auto* page1 = makeCenteredStepPage(stepStack_, box1);
+    auto* p1Lay = new QVBoxLayout(box1);
     p1Lay->setContentsMargins(0, 0, 0, 0);
-    p1Lay->setSpacing(8);
+    p1Lay->setSpacing(10);
 
-    auto* lblPath = new QLabel(u"LOKASI DATABASE (.DB)"_s, page1);
+    auto* p1Title = new QLabel(u"Lokasi Penyimpanan Database"_s, box1);
+    p1Title->setStyleSheet(u"font-size: 24px; font-weight: 800; letter-spacing: -0.3px;"_s);
+    p1Lay->addWidget(p1Title);
+
+    auto* p1Desc = new QLabel(
+        u"Tentukan lokasi file database SQLCipher. Default menggunakan folder AppData sistem."_s, box1);
+    p1Desc->setObjectName(u"MutedLbl"_s);
+    p1Desc->setWordWrap(true);
+    p1Desc->setStyleSheet(u"font-size: 13px;"_s);
+    p1Lay->addWidget(p1Desc);
+    p1Lay->addSpacing(14);
+
+    auto* lblPath = new QLabel(u"LOKASI DATABASE (.DB)"_s, box1);
     lblPath->setObjectName(u"FormFieldLabel"_s);
     p1Lay->addWidget(lblPath);
 
     auto* dbRow = new QHBoxLayout();
-    dbRow->setSpacing(6);
-    dbPathEdit_ = new QLineEdit(page1);
-    dbPathEdit_->setFixedHeight(38);
+    dbRow->setSpacing(8);
+    dbPathEdit_ = new QLineEdit(box1);
+    dbPathEdit_->setFixedHeight(44);
     dbPathEdit_->setPlaceholderText(u"/path/to/myslip.db"_s);
-    auto* browseBtn = new QPushButton(u"Pilih"_s, page1);
-    browseBtn->setFixedHeight(38);
+    auto* browseBtn = new QPushButton(u"Pilih"_s, box1);
+    browseBtn->setFixedHeight(44);
+    browseBtn->setMinimumWidth(88);
     browseBtn->setCursor(Qt::PointingHandCursor);
     connect(browseBtn, &QPushButton::clicked, this, [this]() {
         const QString p = QFileDialog::getSaveFileName(this, u"Lokasi Database SQLCipher"_s, dbPathEdit_->text(),
@@ -112,121 +140,202 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     dbRow->addWidget(browseBtn);
     p1Lay->addLayout(dbRow);
 
-    auto* pathHint = new QLabel(u"Default menggunakan AppData sistem dan dapat disesuaikan."_s, page1);
-    pathHint->setObjectName(u"MutedLbl"_s);
-    pathHint->setWordWrap(true);
-    p1Lay->addWidget(pathHint);
-    p1Lay->addSpacing(12);
-
-    nextBtn_ = new QPushButton(u"Lanjut"_s, page1);
-    nextBtn_->setObjectName(u"PrimaryBtn"_s);
-    nextBtn_->setFixedHeight(40);
-    nextBtn_->setCursor(Qt::PointingHandCursor);
-    connect(nextBtn_, &QPushButton::clicked, this, &InitialSetupPage::onNextFromPath);
     connect(dbPathEdit_, &QLineEdit::returnPressed, this, &InitialSetupPage::onNextFromPath);
-    p1Lay->addWidget(nextBtn_);
-    p1Lay->addStretch(1);
     stepStack_->addWidget(page1);
 
     // Step 2: One-Way Passphrase
-    auto* page2 = new QWidget(stepStack_);
-    auto* p2Lay = new QVBoxLayout(page2);
+    QWidget* box2 = nullptr;
+    auto* page2 = makeCenteredStepPage(stepStack_, box2);
+    auto* p2Lay = new QVBoxLayout(box2);
     p2Lay->setContentsMargins(0, 0, 0, 0);
-    p2Lay->setSpacing(8);
+    p2Lay->setSpacing(10);
 
-    auto* lblPass = new QLabel(u"PASSPHRASE ENKRIPSI *"_s, page2);
+    auto* p2Title = new QLabel(u"Atur Passphrase Enkripsi"_s, box2);
+    p2Title->setStyleSheet(u"font-size: 24px; font-weight: 800; letter-spacing: -0.3px;"_s);
+    p2Lay->addWidget(p2Title);
+
+    auto* p2Desc = new QLabel(
+        u"Passphrase bersifat one-way untuk mengenkripsi database dan hanya diatur saat setup awal ini."_s, box2);
+    p2Desc->setObjectName(u"MutedLbl"_s);
+    p2Desc->setWordWrap(true);
+    p2Desc->setStyleSheet(u"font-size: 13px;"_s);
+    p2Lay->addWidget(p2Desc);
+    p2Lay->addSpacing(14);
+
+    auto* lblPass = new QLabel(u"PASSPHRASE ENKRIPSI *"_s, box2);
     lblPass->setObjectName(u"FormFieldLabel"_s);
     p2Lay->addWidget(lblPass);
 
-    dbPassEdit_ = new QLineEdit(page2);
-    dbPassEdit_->setFixedHeight(38);
+    dbPassEdit_ = new QLineEdit(box2);
+    dbPassEdit_->setFixedHeight(44);
     dbPassEdit_->setPlaceholderText(u"Minimal 4 karakter (wajib)"_s);
     attachPasswordToggle(dbPassEdit_);
     p2Lay->addWidget(dbPassEdit_);
+    p2Lay->addSpacing(4);
 
-    auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, page2);
+    auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, box2);
     lblConfirm->setObjectName(u"FormFieldLabel"_s);
     p2Lay->addWidget(lblConfirm);
 
-    dbPassConfirmEdit_ = new QLineEdit(page2);
-    dbPassConfirmEdit_->setFixedHeight(38);
+    dbPassConfirmEdit_ = new QLineEdit(box2);
+    dbPassConfirmEdit_->setFixedHeight(44);
     dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
     attachPasswordToggle(dbPassConfirmEdit_);
     p2Lay->addWidget(dbPassConfirmEdit_);
 
-    auto* passHint = new QLabel(u"Passphrase bersifat one-way dan hanya diatur saat setup ini."_s, page2);
-    passHint->setObjectName(u"MutedLbl"_s);
-    passHint->setWordWrap(true);
-    p2Lay->addWidget(passHint);
-    p2Lay->addSpacing(8);
-
-    auto* btnRow = new QHBoxLayout();
-    btnRow->setSpacing(8);
-    backBtn_ = new QPushButton(u"Kembali"_s, page2);
-    backBtn_->setFixedHeight(40);
-    backBtn_->setCursor(Qt::PointingHandCursor);
-    connect(backBtn_, &QPushButton::clicked, this, [this]() { goToStep(0); });
-
-    submitBtn_ = new QPushButton(u"Setup & Migrasi"_s, page2);
-    submitBtn_->setObjectName(u"PrimaryBtn"_s);
-    submitBtn_->setFixedHeight(40);
-    submitBtn_->setCursor(Qt::PointingHandCursor);
-    connect(submitBtn_, &QPushButton::clicked, this, &InitialSetupPage::onCreateSetup);
+    connect(dbPassEdit_, &QLineEdit::returnPressed, this, [this]() {
+        if (dbPassConfirmEdit_->text().isEmpty()) {
+            dbPassConfirmEdit_->setFocus();
+        } else {
+            onCreateSetup();
+        }
+    });
     connect(dbPassConfirmEdit_, &QLineEdit::returnPressed, this, &InitialSetupPage::onCreateSetup);
-
-    btnRow->addWidget(backBtn_);
-    btnRow->addWidget(submitBtn_, 1);
-    p2Lay->addLayout(btnRow);
-    p2Lay->addStretch(1);
     stepStack_->addWidget(page2);
 
-    form->addWidget(stepStack_);
+    root->addWidget(stepStack_, 1);
 
-    progressBar_ = new QProgressBar(formContainer);
-    progressBar_->setFixedHeight(6);
-    progressBar_->setTextVisible(false);
-    progressBar_->setVisible(false);
-    form->addWidget(progressBar_);
-
-    errorLbl_ = new QLabel(formContainer);
+    // Inline error & progress bar right above bottom bar
+    errorLbl_ = new QLabel(this);
     errorLbl_->setWordWrap(true);
     errorLbl_->setAlignment(Qt::AlignCenter);
-    errorLbl_->setStyleSheet(u"color: #EF4444; font-size: 12px; font-weight: 600;"_s);
+    errorLbl_->setStyleSheet(u"color: #EF4444; font-size: 12.5px; font-weight: 600; padding: 6px 32px;"_s);
     errorLbl_->setVisible(false);
-    form->addWidget(errorLbl_);
+    root->addWidget(errorLbl_);
 
-    centerRow->addWidget(formContainer);
-    centerRow->addStretch(1);
-    root->addLayout(centerRow);
-    root->addStretch(1);
+    progressBar_ = new QProgressBar(this);
+    progressBar_->setFixedHeight(4);
+    progressBar_->setTextVisible(false);
+    progressBar_->setVisible(false);
+    root->addWidget(progressBar_);
 
+    // Edge-to-edge bottom bar: Left (Back), Center (Modern Dots), Right (Selanjutnya / Setup & Migrasi)
+    bottomBar_ = new QWidget(this);
+    bottomBar_->setFixedHeight(74);
+    auto* botLay = new QHBoxLayout(bottomBar_);
+    botLay->setContentsMargins(32, 0, 32, 0);
+    botLay->setSpacing(12);
+
+    auto* leftSlot = new QWidget(bottomBar_);
+    leftSlot->setFixedWidth(160);
+    auto* leftLay = new QHBoxLayout(leftSlot);
+    leftLay->setContentsMargins(0, 0, 0, 0);
+    backBtn_ = new QPushButton(u"Kembali"_s, leftSlot);
+    backBtn_->setFixedSize(116, 42);
+    backBtn_->setCursor(Qt::PointingHandCursor);
+    connect(backBtn_, &QPushButton::clicked, this, [this]() { goToStep(0); });
+    leftLay->addWidget(backBtn_);
+    leftLay->addStretch(1);
+
+    auto* dotsWrap = new QWidget(bottomBar_);
+    auto* dotsLay = new QHBoxLayout(dotsWrap);
+    dotsLay->setContentsMargins(0, 0, 0, 0);
+    dotsLay->setSpacing(8);
+    dot1_ = new QWidget(dotsWrap);
+    dot2_ = new QWidget(dotsWrap);
+    dotsLay->addWidget(dot1_);
+    dotsLay->addWidget(dot2_);
+
+    auto* rightSlot = new QWidget(bottomBar_);
+    rightSlot->setFixedWidth(160);
+    auto* rightLay = new QHBoxLayout(rightSlot);
+    rightLay->setContentsMargins(0, 0, 0, 0);
+    rightLay->addStretch(1);
+
+    nextBtn_ = new QPushButton(u"Selanjutnya"_s, rightSlot);
+    nextBtn_->setObjectName(u"PrimaryBtn"_s);
+    nextBtn_->setFixedSize(140, 42);
+    nextBtn_->setCursor(Qt::PointingHandCursor);
+    connect(nextBtn_, &QPushButton::clicked, this, &InitialSetupPage::onNextFromPath);
+
+    submitBtn_ = new QPushButton(u"Setup & Migrasi"_s, rightSlot);
+    submitBtn_->setObjectName(u"PrimaryBtn"_s);
+    submitBtn_->setFixedSize(156, 42);
+    submitBtn_->setCursor(Qt::PointingHandCursor);
+    connect(submitBtn_, &QPushButton::clicked, this, &InitialSetupPage::onCreateSetup);
+
+    rightLay->addWidget(nextBtn_);
+    rightLay->addWidget(submitBtn_);
+
+    botLay->addWidget(leftSlot);
+    botLay->addStretch(1);
+    botLay->addWidget(dotsWrap, 0, Qt::AlignCenter);
+    botLay->addStretch(1);
+    botLay->addWidget(rightSlot);
+    root->addWidget(bottomBar_);
+
+    setThemeMode(mode_);
     refreshFromConfig();
+}
+
+void InitialSetupPage::setThemeMode(ThemeMode mode) {
+    mode_ = mode;
+    updateStepVisuals();
+}
+
+void InitialSetupPage::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+        if (stepStack_->currentIndex() == 0) {
+            onNextFromPath();
+        } else {
+            onCreateSetup();
+        }
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+void InitialSetupPage::updateStepVisuals() {
+    const auto c = SalaryTheme::colors(mode_);
+    const int step = stepStack_ ? stepStack_->currentIndex() : 0;
+
+    if (topBar_) {
+        topBar_->setStyleSheet(u"background-color: %1; border-bottom: 1px solid %2;"_s
+                                   .arg(c.surface.name(), c.border.name()));
+    }
+    if (bottomBar_) {
+        bottomBar_->setStyleSheet(u"background-color: %1; border-top: 1px solid %2;"_s
+                                      .arg(c.surface.name(), c.border.name()));
+    }
+    if (stepCountLbl_) {
+        stepCountLbl_->setText(step == 0 ? u"Langkah 1 dari 2"_s : u"Langkah 2 dari 2"_s);
+        stepCountLbl_->setStyleSheet(
+            u"color: %1; font-size: 12px; font-weight: 600;"_s.arg(c.textSecondary.name()));
+    }
+
+    const QString activeDot =
+        u"background-color: %1; border-radius: 4px;"_s.arg(c.accent.name());
+    const QString idleDot =
+        u"background-color: %1; border-radius: 4px;"_s.arg(c.border.name());
+
+    if (dot1_ && dot2_) {
+        if (step == 0) {
+            dot1_->setFixedSize(28, 8);
+            dot1_->setStyleSheet(activeDot);
+            dot2_->setFixedSize(8, 8);
+            dot2_->setStyleSheet(idleDot);
+        } else {
+            dot1_->setFixedSize(8, 8);
+            dot1_->setStyleSheet(idleDot);
+            dot2_->setFixedSize(28, 8);
+            dot2_->setStyleSheet(activeDot);
+        }
+    }
+
+    if (backBtn_) backBtn_->setVisible(step == 1);
+    if (nextBtn_) nextBtn_->setVisible(step == 0);
+    if (submitBtn_) submitBtn_->setVisible(step == 1);
 }
 
 void InitialSetupPage::goToStep(int step) {
     errorLbl_->setVisible(false);
     stepStack_->setCurrentIndex(step);
-    const QString activeStyle =
-        u"background-color: rgba(37, 99, 235, 0.14); color: #3B82F6; border: 1px solid #2563EB; "
-        "border-radius: 6px; font-size: 12px; font-weight: 700; padding: 0 10px;"_s;
-    const QString doneStyle =
-        u"background-color: rgba(22, 163, 74, 0.12); color: #16A34A; border: 1px solid #16A34A; "
-        "border-radius: 6px; font-size: 12px; font-weight: 700; padding: 0 10px;"_s;
-    const QString idleStyle =
-        u"background: transparent; color: #94A3B8; border: 1px solid rgba(148, 163, 184, 0.35); "
-        "border-radius: 6px; font-size: 12px; font-weight: 600; padding: 0 10px;"_s;
-
+    updateStepVisuals();
     if (step == 0) {
-        step1Badge_->setStyleSheet(activeStyle);
-        step2Badge_->setStyleSheet(idleStyle);
         dbPathEdit_->setFocus();
     } else {
-        step1Badge_->setStyleSheet(doneStyle);
-        step1Badge_->setText(u"1. Lokasi DB ✓"_s);
-        step2Badge_->setStyleSheet(activeStyle);
         dbPassEdit_->setFocus();
     }
-    if (step == 0) step1Badge_->setText(u"1. Lokasi Database"_s);
 }
 
 void InitialSetupPage::refreshFromConfig() {
