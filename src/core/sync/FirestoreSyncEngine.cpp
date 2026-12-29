@@ -10,7 +10,10 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QMutexLocker>
+#include <QSet>
+#include <QUrl>
 #include <QUuid>
+#include <QVariantMap>
 #include <algorithm>
 #include <sqlite3.h>
 
@@ -98,6 +101,7 @@ QJsonObject FirestoreSyncEngine::buildCommitPayload(const QString& projectId, co
          QJsonObject{
              {u"name"_s, rootDoc},
              {u"fields"_s, toFirestoreFields(QJsonObject{
+                               {u"app_target"_s, QStringLiteral(SALARYREPORT_APP_TARGET)},
                                {u"db_sync_id"_s, dbSyncId},
                                {u"db_filename"_s, dbFile},
                                {u"last_synced_at"_s, QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
@@ -281,6 +285,9 @@ void FirestoreSyncEngine::workerLoop() {
             } else {
                 consecutiveFailures = 0;
             }
+            if (consecutiveFailures == 0) {
+                pullOnce();
+            }
         } else {
             consecutiveFailures = 0;
         }
@@ -380,6 +387,183 @@ bool FirestoreSyncEngine::flushOnce() {
         }
         return {true, {}};
     });
+    return true;
+}
+
+QVariantMap FirestoreSyncEngine::fromFirestoreFields(const QJsonObject& fieldsObj) {
+    QVariantMap out;
+    for (auto it = fieldsObj.constBegin(); it != fieldsObj.constEnd(); ++it) {
+        const QJsonObject valObj = it.value().toObject();
+        if (valObj.contains(u"nullValue"_s)) {
+            out.insert(it.key(), QVariant());
+        } else if (valObj.contains(u"booleanValue"_s)) {
+            out.insert(it.key(), valObj.value(u"booleanValue"_s).toBool() ? 1 : 0);
+        } else if (valObj.contains(u"integerValue"_s)) {
+            out.insert(it.key(), valObj.value(u"integerValue"_s).toString().toLongLong());
+        } else if (valObj.contains(u"doubleValue"_s)) {
+            out.insert(it.key(), valObj.value(u"doubleValue"_s).toDouble());
+        } else if (valObj.contains(u"stringValue"_s)) {
+            out.insert(it.key(), valObj.value(u"stringValue"_s).toString());
+        } else if (valObj.contains(u"timestampValue"_s)) {
+            out.insert(it.key(), valObj.value(u"timestampValue"_s).toString());
+        }
+    }
+    return out;
+}
+
+bool FirestoreSyncEngine::pullOnce() {
+    auto& db = DatabaseManager::instance();
+    if (!db.isOpen()) return false;
+
+    FirestoreServiceAccount sa;
+    IFirestoreTransport* transport = nullptr;
+    {
+        QMutexLocker lock(&mutex_);
+        if (!serviceAccount_.isConfigured()) {
+            serviceAccount_ = FirestoreConfig::loadEmbedded();
+        }
+        sa = serviceAccount_;
+        transport = transport_.get();
+    }
+    if (!sa.isConfigured() || !transport) return false;
+
+    const QString dbSyncId = ensureDbSyncId();
+    if (dbSyncId.isEmpty()) return false;
+
+    QString err;
+    const QString token = authClient_.getAccessToken(sa, *transport, &err);
+    if (token.isEmpty()) return false;
+
+    // Verify remote DB metadata matches same app and DB filename
+    const QString baseDocUrl =
+        u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents/databases/%2"_s.arg(
+            sa.projectId, dbSyncId);
+    const HttpResponse metaResp = transport->getJson(baseDocUrl, token);
+    db.recordRxBytes(metaResp.rxBytes);
+    if (metaResp.statusCode == 404) return true; // Not yet initialized remotely
+    if (!metaResp.error.isEmpty() || metaResp.statusCode < 200 || metaResp.statusCode >= 300) return false;
+
+    const QJsonObject metaFields =
+        QJsonDocument::fromJson(metaResp.body).object().value(u"fields"_s).toObject();
+    const QVariantMap meta = fromFirestoreFields(metaFields);
+    const QString remoteTarget = meta.value(u"app_target"_s).toString();
+    const QString remoteFilename = meta.value(u"db_filename"_s).toString();
+    const QString localFilename = QFileInfo(db.dbPath()).fileName();
+    if ((!remoteTarget.isEmpty() && remoteTarget != QStringLiteral(SALARYREPORT_APP_TARGET)) ||
+        (!remoteFilename.isEmpty() && !localFilename.isEmpty() && remoteFilename != localFilename)) {
+        qWarning() << "[FirestoreSync] Skip pull: app_target/db_filename tidak cocok:" << remoteTarget << remoteFilename
+                   << "vs" << localFilename;
+        return false;
+    }
+
+    static const char* kPullTables[] = {
+        "corporations",
+        "branches",
+        "accounts_departments",
+        "accounts_divisions",
+        "accounts_job_titles",
+        "accounts_permissions_role",
+        "accounts",
+        "accounts_role",
+        "accounts_permissions_lists",
+        "accounts_sessions",
+        "salary_components",
+        "tax_configs",
+        "csv_column_mappings",
+        "invoices_salaries",
+        "invoices_salaries_items",
+        "invoices_salaries_item_components",
+        "invoices_salaries_item_taxes",
+        "smtp_configs",
+        "app_settings",
+    };
+
+    struct RemoteDoc {
+        QString recordId;
+        QVariantMap fields;
+    };
+
+    for (const char* tblRaw : kPullTables) {
+        const QString tbl = QString::fromLatin1(tblRaw);
+        QVector<RemoteDoc> docs;
+        QSet<QString> remoteIds;
+        QString pageToken;
+
+        do {
+            QString listUrl = u"%1/%2?pageSize=300"_s.arg(baseDocUrl, tbl);
+            if (!pageToken.isEmpty()) {
+                listUrl += u"&pageToken=%1"_s.arg(QString::fromUtf8(QUrl::toPercentEncoding(pageToken)));
+            }
+            const HttpResponse lr = transport->getJson(listUrl, token);
+            db.recordRxBytes(lr.rxBytes);
+            if (lr.statusCode == 404) break;
+            if (!lr.error.isEmpty() || lr.statusCode < 200 || lr.statusCode >= 300) return false;
+
+            const QJsonObject rootObj = QJsonDocument::fromJson(lr.body).object();
+            const QJsonArray docArr = rootObj.value(u"documents"_s).toArray();
+            for (const auto& dv : docArr) {
+                const QJsonObject dObj = dv.toObject();
+                const QString fullName = dObj.value(u"name"_s).toString();
+                const QString recId = fullName.section(QLatin1Char('/'), -1);
+                if (recId.isEmpty()) continue;
+                remoteIds.insert(recId);
+                docs.append({recId, fromFirestoreFields(dObj.value(u"fields"_s).toObject())});
+            }
+            pageToken = rootObj.value(u"nextPageToken"_s).toString();
+        } while (!pageToken.isEmpty());
+
+        db.runWithoutOutbox([&]() -> database::DbResult {
+            QStringList tableCols;
+            db.query(u"PRAGMA table_info(\"%1\");"_s.arg(tbl), {},
+                     [&](sqlite3_stmt* s) { tableCols.append(DatabaseManager::colText(s, 1)); });
+            if (tableCols.isEmpty()) return {true, {}};
+
+            QSet<QString> pendingIds;
+            db.query(u"SELECT record_id FROM sync_outbox WHERE table_name=? AND status='PENDING';"_s, {tbl},
+                     [&](sqlite3_stmt* s) { pendingIds.insert(DatabaseManager::colText(s, 0)); });
+
+            for (const auto& doc : docs) {
+                if (pendingIds.contains(doc.recordId)) continue;
+                QStringList cols;
+                QStringList placeholders;
+                QVector<QVariant> params;
+                for (const QString& col : tableCols) {
+                    if (doc.fields.contains(col)) {
+                        cols.append(u"\"%1\""_s.arg(col));
+                        placeholders.append(u"?"_s);
+                        params.append(doc.fields.value(col));
+                    }
+                }
+                if (cols.isEmpty()) continue;
+
+                const QString sql = u"INSERT OR REPLACE INTO \"%1\"(%2) VALUES(%3);"_s.arg(
+                    tbl, cols.join(u", "_s), placeholders.join(u", "_s));
+                auto r = db.execPrepared(sql, params);
+                if (!r.ok) return r;
+            }
+
+            // Delete local rows that were previously synced but removed in Firestore
+            QStringList syncedLocalIds;
+            db.query(u"SELECT DISTINCT record_id FROM sync_outbox WHERE table_name=? AND status='SYNCED';"_s, {tbl},
+                     [&](sqlite3_stmt* s) { syncedLocalIds.append(DatabaseManager::colText(s, 0)); });
+            for (const QString& sid : syncedLocalIds) {
+                if (remoteIds.contains(sid) || pendingIds.contains(sid)) continue;
+                if (tbl == u"app_settings"_s && (sid == u"db_sync_id"_s || sid == u"initial_setup_done"_s)) continue;
+                if (tbl == u"accounts_role"_s) {
+                    const int sep = sid.indexOf(QLatin1Char('_'));
+                    if (sep > 0) {
+                        db.execPrepared(u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s,
+                                        {sid.left(sep), sid.mid(sep + 1)});
+                    }
+                } else if (tbl == u"app_settings"_s) {
+                    db.execPrepared(u"DELETE FROM app_settings WHERE key=?;"_s, {sid});
+                } else {
+                    db.execPrepared(u"DELETE FROM \"%1\" WHERE id=?;"_s.arg(tbl), {sid});
+                }
+            }
+            return {true, {}};
+        });
+    }
     return true;
 }
 

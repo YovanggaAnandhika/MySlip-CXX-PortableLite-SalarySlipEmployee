@@ -33,6 +33,7 @@ public:
 
     // Callable synchronously in unit/E2E tests (and internally by the worker thread)
     bool flushOnce();
+    bool pullOnce();
     int pendingCount() const;
     QString ensureDbSyncId();
     int backfillAllTablesToOutbox();
@@ -42,6 +43,7 @@ public:
     void resetDefaultsForTesting();
 
     static QJsonObject toFirestoreFields(const QJsonObject& rowObj);
+    static QVariantMap fromFirestoreFields(const QJsonObject& fieldsObj);
     static QJsonObject buildCommitPayload(const QString& projectId, const QString& dbSyncId,
                                           const QVector<OutboxEntry>& entries);
 

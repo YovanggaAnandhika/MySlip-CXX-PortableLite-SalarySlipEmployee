@@ -39,10 +39,20 @@ public:
     bool online{false};
     int commitCalls{0};
     QVector<QJsonObject> committedPayloads;
+    QHash<QString, HttpResponse> getRoutes;
 
     core::sync::HttpResponse postForm(const QString&, const QByteArray&) override {
         if (!online) return {0, {}, u"Network offline"_s, 0, 0};
         return {200, R"({"access_token":"mock-access-token","expires_in":3600})", {}, 64, 48};
+    }
+
+    core::sync::HttpResponse getJson(const QString& url, const QString& bearerToken) override {
+        if (!online) return {0, {}, u"Network offline"_s, 0, 0};
+        if (bearerToken != u"mock-access-token"_s) return {401, R"({"error":"unauthorized"})", {}, 0, 24};
+        for (auto it = getRoutes.constBegin(); it != getRoutes.constEnd(); ++it) {
+            if (url.startsWith(it.key())) return it.value();
+        }
+        return {404, {}, {}, 0, 0};
     }
 
     core::sync::HttpResponse postJson(const QString&, const QByteArray& jsonBody, const QString& bearerToken) override {
@@ -208,6 +218,87 @@ private slots:
         QVERIFY(modules::auth::AuthService::hasPermission(u"master.corp.manage"_s));
 
         modules::auth::AuthService::setCurrentSession({});
+        db.close();
+    }
+
+    void testBidirectionalPullFromFirestore() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"bidir.db"_s), u"SyncPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+
+        core::sync::FirestoreServiceAccount sa;
+        sa.projectId = u"hndgs-test"_s;
+        sa.clientEmail = u"sync@hndgs-test.iam.gserviceaccount.com"_s;
+        sa.privateKeyPem = generateTestRsaPrivateKeyPem();
+
+        auto mockUnique = std::make_unique<MockFirestoreTransport>();
+        auto* mock = mockUnique.get();
+        mock->online = true;
+
+        auto& engine = core::sync::FirestoreSyncEngine::instance();
+        engine.setServiceAccountForTesting(sa);
+        engine.setTransportForTesting(std::move(mockUnique));
+        const QString syncId = engine.ensureDbSyncId();
+
+        // Seed 2 corporations locally and push them so they are SYNCED
+        QVERIFY(db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('c1', 'C1', 'Old Name');"_s, {}).ok);
+        QVERIFY(db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('c2', 'C2', 'To Delete');"_s, {}).ok);
+        QVERIFY(engine.flushOnce());
+        QCOMPARE(engine.pendingCount(), 0);
+
+        const QString rootUrl =
+            u"https://firestore.googleapis.com/v1/projects/hndgs-test/databases/(default)/documents/databases/%1"_s.arg(
+                syncId);
+
+        // 1. Mismatched db_filename must reject pull
+        const QJsonObject badMeta{
+            {u"fields"_s, core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+                              {u"app_target"_s, QStringLiteral(SALARYREPORT_APP_TARGET)},
+                              {u"db_filename"_s, u"other.db"_s},
+                          })},
+        };
+        mock->getRoutes.insert(rootUrl + u"?pageSize"_s, {404, {}, {}, 0, 0});
+        mock->getRoutes.insert(rootUrl, {200, QJsonDocument(badMeta).toJson(QJsonDocument::Compact), {}, 0, 64});
+        QVERIFY(!engine.pullOnce());
+
+        // 2. Matching app_target & db_filename: update c1 remotely & remove c2 remotely
+        const QJsonObject goodMeta{
+            {u"fields"_s, core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+                              {u"app_target"_s, QStringLiteral(SALARYREPORT_APP_TARGET)},
+                              {u"db_filename"_s, u"bidir.db"_s},
+                          })},
+        };
+        const QJsonObject corpList{
+            {u"documents"_s,
+             QJsonArray{QJsonObject{
+                 {u"name"_s, u"projects/hndgs-test/databases/(default)/documents/databases/%1/corporations/c1"_s.arg(
+                                 syncId)},
+                 {u"fields"_s, core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+                                   {u"id"_s, u"c1"_s},
+                                   {u"code"_s, u"C1"_s},
+                                   {u"name"_s, u"Edited In Firestore"_s},
+                               })},
+             }}},
+        };
+        mock->getRoutes.insert(rootUrl + u"/corporations"_s,
+                               {200, QJsonDocument(corpList).toJson(QJsonDocument::Compact), {}, 0, 128});
+        mock->getRoutes.insert(rootUrl, {200, QJsonDocument(goodMeta).toJson(QJsonDocument::Compact), {}, 0, 64});
+        QVERIFY(engine.pullOnce());
+
+        QString c1Name;
+        int c2Count = -1;
+        db.query(u"SELECT name FROM corporations WHERE id='c1';"_s, {},
+                 [&](sqlite3_stmt* s) { c1Name = database::DatabaseManager::colText(s, 0); });
+        db.query(u"SELECT count(*) FROM corporations WHERE id='c2';"_s, {},
+                 [&](sqlite3_stmt* s) { c2Count = database::DatabaseManager::colInt(s, 0); });
+        QCOMPARE(c1Name, u"Edited In Firestore"_s);
+        QCOMPARE(c2Count, 0);
+        // Pull must NOT bounce back into sync_outbox
+        QCOMPARE(engine.pendingCount(), 0);
+
+        engine.resetDefaultsForTesting();
         db.close();
     }
 };
