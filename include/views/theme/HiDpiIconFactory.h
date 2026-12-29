@@ -17,7 +17,7 @@
 
 namespace salaryreport::views {
 
-enum class IconKind { Sun, Moon, Database, Logout, Sidebar, Eye, EyeOff };
+enum class IconKind { Sun, Moon, Database, Logout, Sidebar, Eye, EyeOff, Building };
 
 inline QPixmap renderHiDpiPixmap(int logicalSize, qreal dpr, const std::function<void(QPainter&, int)>& drawFn) {
     const qreal scale = dpr > 0.0 ? dpr : qApp->devicePixelRatio();
@@ -100,6 +100,16 @@ inline QIcon makeVectorIcon(IconKind kind, const QColor& color, int size = 18) {
             if (kind == IconKind::EyeOff) {
                 p.drawLine(QPointF(3.0, sz - 3.0), QPointF(sz - 3.0, 3.0));
             }
+            break;
+        }
+        case IconKind::Building: {
+            p.drawRoundedRect(QRectF(3.5, 2.5, sz - 7.0, sz - 5.0), 1.5, 1.5);
+            p.drawLine(QPointF(6.5, 6.0), QPointF(7.5, 6.0));
+            p.drawLine(QPointF(10.5, 6.0), QPointF(11.5, 6.0));
+            p.drawLine(QPointF(6.5, 9.2), QPointF(7.5, 9.2));
+            p.drawLine(QPointF(10.5, 9.2), QPointF(11.5, 9.2));
+            p.drawLine(QPointF(8.0, sz - 2.5), QPointF(8.0, sz - 5.5));
+            p.drawLine(QPointF(10.0, sz - 2.5), QPointF(10.0, sz - 5.5));
             break;
         }
         }
