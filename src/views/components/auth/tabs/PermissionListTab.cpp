@@ -104,7 +104,9 @@ void PermissionListTab::openForm(const modules::auth::PermissionListItem* existi
                                    isEdit ? u"SIMPAN PERUBAHAN PERMISSION"_s : u"SIMPAN PERMISSION BARU"_s);
 
     auto* groupE = new QLineEdit(isEdit ? existing->groupCode : QString(), f.body);
+    groupE->setPlaceholderText(u"Grup"_s);
     auto* codeE = new QLineEdit(isEdit ? existing->code : QString(), f.body);
+    codeE->setPlaceholderText(u"Kode"_s);
     auto* nameE = new QLineEdit(isEdit ? existing->name : QString(), f.body);
     auto* descE = new QLineEdit(isEdit ? existing->description : QString(), f.body);
 

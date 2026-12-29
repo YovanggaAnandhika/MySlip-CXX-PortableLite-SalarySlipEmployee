@@ -90,6 +90,7 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     usernameEdit_ = new QLineEdit(formContainer);
     usernameEdit_->setFixedHeight(50);
     usernameEdit_->setClearButtonEnabled(true);
+    usernameEdit_->setPlaceholderText(u"Username atau email"_s);
     usernameEdit_->setStyleSheet(
         u"QLineEdit { min-height: 48px; max-height: 50px; font-size: 14px; padding: 0px 14px; border-radius: 10px; }"_s);
     connect(usernameEdit_, &QLineEdit::returnPressed, this, [this]() { passwordEdit_->setFocus(); });
@@ -102,6 +103,7 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
 
     passwordEdit_ = new QLineEdit(formContainer);
     passwordEdit_->setFixedHeight(50);
+    passwordEdit_->setPlaceholderText(u"Password"_s);
     passwordEdit_->setStyleSheet(
         u"QLineEdit { min-height: 48px; max-height: 50px; font-size: 14px; padding: 0px 14px; border-radius: 10px; }"_s);
     attachPasswordToggle(passwordEdit_);

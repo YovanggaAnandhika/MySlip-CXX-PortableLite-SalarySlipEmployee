@@ -130,7 +130,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     auto* birthE = new QLineEdit(isEdit ? existing->birthDate : QString(), f.body);
     birthE->setPlaceholderText(u"YYYY-MM-DD"_s);
     auto* passE = new QLineEdit(f.body);
-    if (isEdit) passE->setPlaceholderText(u"Kosongkan jika tidak diubah"_s);
+    passE->setPlaceholderText(isEdit ? u"Password baru (opsional)"_s : u"Password"_s);
     attachPasswordToggle(passE);
 
     auto* deptSuggest = new RelationSuggestInput(u"Cari & pilih departemen..."_s, f.body);

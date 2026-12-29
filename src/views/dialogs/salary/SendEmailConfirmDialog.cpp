@@ -47,6 +47,7 @@ SendEmailConfirmDialog::SendEmailConfirmDialog(const modules::salary::InvoiceSal
     pwRO->setReadOnly(true);
 
     emailEdit_ = new QLineEdit(item.employeeEmail, bodyWidget());
+    emailEdit_->setPlaceholderText(u"Email tujuan"_s);
 
     smtpCombo_ = new QComboBox(bodyWidget());
     for (const auto& s : smtpProfiles_) {
