@@ -1,0 +1,65 @@
+#pragma once
+
+#include "core/sync/FirestoreAuthClient.h"
+#include "core/sync/FirestoreConfig.h"
+
+#include <QJsonObject>
+#include <QMutex>
+#include <QString>
+#include <QVector>
+#include <QWaitCondition>
+#include <atomic>
+#include <memory>
+#include <thread>
+
+namespace salaryreport::core::sync {
+
+struct OutboxEntry {
+    qint64 id{0};
+    QString tableName;
+    QString recordId;
+    QString op; // "UPSERT" | "DELETE"
+    QString payloadJson;
+    int retryCount{0};
+};
+
+class FirestoreSyncEngine {
+public:
+    static FirestoreSyncEngine& instance();
+
+    void start();
+    void stopAndFlush(int timeoutMs = 1500);
+    void notifyNewChanges();
+
+    // Callable synchronously in unit/E2E tests (and internally by the worker thread)
+    bool flushOnce();
+    int pendingCount() const;
+    QString ensureDbSyncId();
+
+    void setServiceAccountForTesting(const FirestoreServiceAccount& sa);
+    void setTransportForTesting(std::unique_ptr<IFirestoreTransport> transport);
+    void resetDefaultsForTesting();
+
+    static QJsonObject toFirestoreFields(const QJsonObject& rowObj);
+    static QJsonObject buildCommitPayload(const QString& projectId, const QString& dbSyncId,
+                                          const QVector<OutboxEntry>& entries);
+
+private:
+    FirestoreSyncEngine() = default;
+    ~FirestoreSyncEngine();
+
+    void workerLoop();
+    int computeBackoffMs(int consecutiveFailures) const;
+
+    mutable QMutex mutex_;
+    QWaitCondition wakeCond_;
+    std::atomic<bool> running_{false};
+    std::atomic<bool> wakeRequested_{false};
+    std::thread worker_;
+
+    FirestoreServiceAccount serviceAccount_{FirestoreConfig::loadEmbedded()};
+    std::unique_ptr<IFirestoreTransport> transport_{std::make_unique<CurlFirestoreTransport>()};
+    FirestoreAuthClient authClient_;
+};
+
+} // namespace salaryreport::core::sync

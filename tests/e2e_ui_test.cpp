@@ -169,7 +169,8 @@ private slots:
     }
 
     void testOneWaySetupDrawerAndMigrateModeDialog() {
-        QVERIFY(database::LocalDbConfig::defaultDbPath().endsWith(u"myslip.db"_s));
+        const QString defName = QFileInfo(database::LocalDbConfig::defaultDbPath()).fileName();
+        QVERIFY(defName.startsWith(u"myslip-"_s) && defName.endsWith(u".db"_s));
 
         views::InitialSetupPage setupPage;
         auto* stepStack = setupPage.findChild<QStackedWidget*>();

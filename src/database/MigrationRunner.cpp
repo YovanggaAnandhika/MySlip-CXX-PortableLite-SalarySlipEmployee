@@ -37,6 +37,7 @@ QStringList migrationStems() {
         u"0018_invoices_salaries_item_taxes"_s,
         u"0019_smtp_configs"_s,
         u"0020_app_settings"_s,
+        u"0021_sync_outbox"_s,
     };
 }
 } // namespace

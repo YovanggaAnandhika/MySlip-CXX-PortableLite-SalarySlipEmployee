@@ -1,10 +1,12 @@
 #include "core/async/AsyncTaskRunner.h"
+#include "core/sync/FirestoreSyncEngine.h"
 #include "database/DatabaseManager.h"
 #include "modules/auth/AuthService.h"
 #include "views/pages/shell/MainWindow.h"
 
 #include <QApplication>
 #include <QIcon>
+#include <QNetworkInformation>
 #include <QSocketNotifier>
 #include <csignal>
 #include <sys/socket.h>
@@ -50,9 +52,25 @@ int main(int argc, char* argv[]) {
 
     installUnixSignalHandlers(app);
 
+    salaryreport::database::DatabaseManager::instance().setPostCommitHook(
+        []() { salaryreport::core::sync::FirestoreSyncEngine::instance().notifyNewChanges(); });
+    salaryreport::core::sync::FirestoreSyncEngine::instance().start();
+
+    if (QNetworkInformation::loadDefaultBackend()) {
+        if (auto* netInfo = QNetworkInformation::instance()) {
+            QObject::connect(netInfo, &QNetworkInformation::reachabilityChanged, &app,
+                             [](QNetworkInformation::Reachability r) {
+                                 if (r == QNetworkInformation::Reachability::Online) {
+                                     salaryreport::core::sync::FirestoreSyncEngine::instance().notifyNewChanges();
+                                 }
+                             });
+        }
+    }
+
     QObject::connect(&app, &QCoreApplication::aboutToQuit, []() {
         salaryreport::core::AsyncTaskRunner::workerPool()->waitForDone(3000);
         salaryreport::modules::auth::AuthService().logout();
+        salaryreport::core::sync::FirestoreSyncEngine::instance().stopAndFlush(1500);
         salaryreport::database::DatabaseManager::instance().close();
     });
 

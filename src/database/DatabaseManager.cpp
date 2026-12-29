@@ -2,9 +2,21 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <sqlite3.h>
 
 namespace salaryreport::database {
+
+namespace {
+
+bool isIgnoredSyncTable(const QString& tableName) {
+    return tableName.isEmpty() || tableName == QLatin1String("sync_outbox") ||
+           tableName == QLatin1String("schema_migrations") || tableName.startsWith(QLatin1String("sqlite_"));
+}
+
+} // namespace
 
 DatabaseManager& DatabaseManager::instance() {
     static DatabaseManager inst;
@@ -66,7 +78,113 @@ DbResult DatabaseManager::open(const QString& dbPath, const QString& passphrase)
     db_ = handle;
     dbPath_ = dbPath;
     passphrase_ = passphrase;
+    pendingOutbox_.clear();
+    hasOutboxMutation_ = false;
+    sqlite3_update_hook(db_, reinterpret_cast<void (*)(void*, int, const char*, const char*, sqlite3_int64)>(
+                                 &DatabaseManager::sqliteUpdateHook),
+                        this);
     return {true, {}};
+}
+
+void DatabaseManager::setPostCommitHook(std::function<void()> hook) {
+    QMutexLocker lock(&mutex_);
+    postCommitHook_ = std::move(hook);
+}
+
+void DatabaseManager::sqliteUpdateHook(void* userData, int op, const char*, const char* tableName, qint64 rowid) {
+    auto* self = static_cast<DatabaseManager*>(userData);
+    if (!self || self->suppressOutboxHook_) return;
+    const QString tbl = QString::fromUtf8(tableName ? tableName : "");
+    if (tbl == QLatin1String("sync_outbox")) {
+        self->hasOutboxMutation_ = true;
+        return;
+    }
+    if (isIgnoredSyncTable(tbl)) return;
+    if (op == SQLITE_INSERT || op == SQLITE_UPDATE) {
+        self->pendingOutbox_.append({tbl, rowid});
+    }
+}
+
+bool DatabaseManager::hasSyncOutboxTable() {
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_outbox' LIMIT 1;", -1,
+                           &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    const bool exists = (sqlite3_step(stmt) == SQLITE_ROW);
+    sqlite3_finalize(stmt);
+    return exists;
+}
+
+void DatabaseManager::flushPendingOutbox() {
+    if (!db_ || pendingOutbox_.isEmpty()) return;
+    const auto events = std::move(pendingOutbox_);
+    pendingOutbox_.clear();
+
+    if (!hasSyncOutboxTable()) return;
+
+    suppressOutboxHook_ = true;
+    QSet<QString> seen;
+    for (const auto& ev : events) {
+        const QString dedupKey = QStringLiteral("%1:%2").arg(ev.tableName).arg(ev.rowid);
+        if (seen.contains(dedupKey)) continue;
+        seen.insert(dedupKey);
+
+        const QString selectSql = QStringLiteral("SELECT * FROM \"%1\" WHERE rowid = ? LIMIT 1;").arg(ev.tableName);
+        sqlite3_stmt* sel = nullptr;
+        if (sqlite3_prepare_v2(db_, selectSql.toUtf8().constData(), -1, &sel, nullptr) != SQLITE_OK) {
+            continue;
+        }
+        sqlite3_bind_int64(sel, 1, ev.rowid);
+        if (sqlite3_step(sel) == SQLITE_ROW) {
+            QJsonObject obj;
+            const int cols = sqlite3_column_count(sel);
+            for (int c = 0; c < cols; ++c) {
+                const QString colName = QString::fromUtf8(sqlite3_column_name(sel, c));
+                const int colType = sqlite3_column_type(sel, c);
+                if (colType == SQLITE_NULL) {
+                    obj.insert(colName, QJsonValue::Null);
+                } else if (colType == SQLITE_INTEGER) {
+                    obj.insert(colName, static_cast<qint64>(sqlite3_column_int64(sel, c)));
+                } else if (colType == SQLITE_FLOAT) {
+                    obj.insert(colName, sqlite3_column_double(sel, c));
+                } else {
+                    obj.insert(colName, colText(sel, c));
+                }
+            }
+
+            QString recordId;
+            if (ev.tableName == QLatin1String("accounts_role")) {
+                recordId = QStringLiteral("%1_%2").arg(obj.value(QLatin1String("account_id")).toString(),
+                                                       obj.value(QLatin1String("role_id")).toString());
+            } else if (ev.tableName == QLatin1String("app_settings")) {
+                recordId = obj.value(QLatin1String("key")).toString();
+            } else {
+                recordId = obj.value(QLatin1String("id")).toString();
+            }
+            if (recordId.isEmpty()) {
+                recordId = QString::number(ev.rowid);
+            }
+
+            const QByteArray payloadUtf8 = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+            sqlite3_stmt* ins = nullptr;
+            if (sqlite3_prepare_v2(db_,
+                                   "INSERT INTO sync_outbox(table_name, record_id, op, payload_json) "
+                                   "VALUES(?, ?, 'UPSERT', ?);",
+                                   -1, &ins, nullptr) == SQLITE_OK) {
+                const QByteArray tblUtf8 = ev.tableName.toUtf8();
+                const QByteArray recUtf8 = recordId.toUtf8();
+                sqlite3_bind_text(ins, 1, tblUtf8.constData(), tblUtf8.size(), SQLITE_TRANSIENT);
+                sqlite3_bind_text(ins, 2, recUtf8.constData(), recUtf8.size(), SQLITE_TRANSIENT);
+                sqlite3_bind_text(ins, 3, payloadUtf8.constData(), payloadUtf8.size(), SQLITE_TRANSIENT);
+                sqlite3_step(ins);
+                sqlite3_finalize(ins);
+                hasOutboxMutation_ = true;
+            }
+        }
+        sqlite3_finalize(sel);
+    }
+    suppressOutboxHook_ = false;
 }
 
 void DatabaseManager::close() {
@@ -151,6 +269,13 @@ DbResult DatabaseManager::execPrepared(const QString& sql, const QVector<QVarian
     if (rc != SQLITE_DONE && rc != SQLITE_ROW) {
         return {false, QString::fromUtf8(sqlite3_errmsg(db_))};
     }
+    if (txDepth_ == 0) {
+        flushPendingOutbox();
+        if (hasOutboxMutation_) {
+            hasOutboxMutation_ = false;
+            if (postCommitHook_) postCommitHook_();
+        }
+    }
     return {true, {}};
 }
 
@@ -211,6 +336,8 @@ DbResult DatabaseManager::transaction(const std::function<DbResult()>& fn) {
     auto doRollback = [&]() {
         --txDepth_;
         if (isOuter) {
+            pendingOutbox_.clear();
+            hasOutboxMutation_ = false;
             exec(QStringLiteral("ROLLBACK;"));
         } else {
             exec(QStringLiteral("ROLLBACK TO SAVEPOINT %1;").arg(spName));
@@ -235,17 +362,26 @@ DbResult DatabaseManager::transaction(const std::function<DbResult()>& fn) {
     }
 
     --txDepth_;
+    if (isOuter) {
+        flushPendingOutbox();
+    }
     const QString commitSql = isOuter ? QStringLiteral("COMMIT;")
                                       : QStringLiteral("RELEASE SAVEPOINT %1;").arg(spName);
     const auto commitRes = exec(commitSql);
     if (!commitRes.ok) {
         if (isOuter) {
+            pendingOutbox_.clear();
+            hasOutboxMutation_ = false;
             exec(QStringLiteral("ROLLBACK;"));
         } else {
             exec(QStringLiteral("ROLLBACK TO SAVEPOINT %1;").arg(spName));
             exec(QStringLiteral("RELEASE SAVEPOINT %1;").arg(spName));
         }
         return commitRes;
+    }
+    if (isOuter && hasOutboxMutation_) {
+        hasOutboxMutation_ = false;
+        if (postCommitHook_) postCommitHook_();
     }
     return {true, {}};
 }

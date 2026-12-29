@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QUuid>
 
 using namespace Qt::StringLiterals;
 
@@ -11,7 +12,8 @@ namespace salaryreport::database {
 QString LocalDbConfig::defaultDbPath() {
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(appData);
-    return QDir(appData).filePath(u"myslip.db"_s);
+    const QString shortId = QUuid::createUuid().toString(QUuid::Id128).left(12);
+    return QDir(appData).filePath(u"myslip-%1.db"_s.arg(shortId));
 }
 
 LocalDbConfig LocalDbConfig::load() {

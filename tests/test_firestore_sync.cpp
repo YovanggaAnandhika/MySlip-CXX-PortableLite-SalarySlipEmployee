@@ -1,0 +1,165 @@
+#include "core/sync/FirestoreAuthClient.h"
+#include "core/sync/FirestoreConfig.h"
+#include "core/sync/FirestoreSyncEngine.h"
+#include "database/DatabaseManager.h"
+#include "database/LocalDbConfig.h"
+#include "database/MigrationRunner.h"
+#include "database/seeders/SeederRunner.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+
+using namespace Qt::StringLiterals;
+using namespace salaryreport;
+
+namespace {
+
+QString generateTestRsaPrivateKeyPem() {
+    EVP_PKEY* pkey = EVP_RSA_gen(2048);
+    if (!pkey) return {};
+    BIO* bio = BIO_new(BIO_s_mem());
+    PEM_write_bio_PrivateKey(bio, pkey, nullptr, nullptr, 0, nullptr, nullptr);
+    BUF_MEM* bptr = nullptr;
+    BIO_get_mem_ptr(bio, &bptr);
+    const QString pem = QString::fromUtf8(bptr->data, static_cast<int>(bptr->length));
+    BIO_free(bio);
+    EVP_PKEY_free(pkey);
+    return pem;
+}
+
+class MockFirestoreTransport final : public core::sync::IFirestoreTransport {
+public:
+    bool online{false};
+    int commitCalls{0};
+    QVector<QJsonObject> committedPayloads;
+
+    core::sync::HttpResponse postForm(const QString&, const QByteArray&) override {
+        if (!online) return {0, {}, u"Network offline"_s, 0, 0};
+        return {200, R"({"access_token":"mock-access-token","expires_in":3600})", {}, 64, 48};
+    }
+
+    core::sync::HttpResponse postJson(const QString&, const QByteArray& jsonBody, const QString& bearerToken) override {
+        if (!online) return {0, {}, u"Network offline"_s, static_cast<quint64>(jsonBody.size()), 0};
+        if (bearerToken != u"mock-access-token"_s) return {401, R"({"error":"unauthorized"})", {}, 0, 24};
+        ++commitCalls;
+        committedPayloads.append(QJsonDocument::fromJson(jsonBody).object());
+        return {200, R"({"writeResults":[]})", {}, static_cast<quint64>(jsonBody.size()), 18};
+    }
+};
+
+} // namespace
+
+class FirestoreSyncTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void testUniqueDefaultDbPathAndSyncId() {
+        const QString p1 = database::LocalDbConfig::defaultDbPath();
+        const QString p2 = database::LocalDbConfig::defaultDbPath();
+        QVERIFY(p1.contains(u"myslip-"_s));
+        QVERIFY(p1.endsWith(u".db"_s));
+        QVERIFY(p1 != p2);
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"sync_id.db"_s), u"SyncPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+
+        auto& engine = core::sync::FirestoreSyncEngine::instance();
+        const QString id1 = engine.ensureDbSyncId();
+        const QString id2 = engine.ensureDbSyncId();
+        QVERIFY(id1.startsWith(u"myslip-"_s));
+        QCOMPARE(id1, id2);
+        db.close();
+    }
+
+    void testJwtRs256AndFirestorePayloadConversion() {
+        core::sync::FirestoreServiceAccount sa;
+        sa.projectId = u"hndgs-test"_s;
+        sa.clientEmail = u"sync@hndgs-test.iam.gserviceaccount.com"_s;
+        sa.privateKeyPem = generateTestRsaPrivateKeyPem();
+        QVERIFY(sa.isConfigured());
+
+        QString err;
+        const QString jwt = core::sync::FirestoreAuthClient::signJwtRs256(sa, 1700000000, &err);
+        QVERIFY2(!jwt.isEmpty(), qPrintable(err));
+        QCOMPARE(jwt.split(QLatin1Char('.')).size(), 3);
+
+        const QJsonObject fields = core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+            {u"name"_s, u"Budi"_s},
+            {u"age"_s, 30},
+            {u"active"_s, true},
+            {u"note"_s, QJsonValue::Null},
+        });
+        QCOMPARE(fields.value(u"name"_s).toObject().value(u"stringValue"_s).toString(), u"Budi"_s);
+        QCOMPARE(fields.value(u"age"_s).toObject().value(u"integerValue"_s).toString(), u"30"_s);
+        QCOMPARE(fields.value(u"active"_s).toObject().value(u"booleanValue"_s).toBool(), true);
+        QVERIFY(fields.value(u"note"_s).toObject().contains(u"nullValue"_s));
+    }
+
+    void testTransactionalOutboxRollbackAndOfflineToOnlineFlush() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"outbox_e2e.db"_s), u"SyncPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+
+        core::sync::FirestoreServiceAccount sa;
+        sa.projectId = u"hndgs-test"_s;
+        sa.clientEmail = u"sync@hndgs-test.iam.gserviceaccount.com"_s;
+        sa.privateKeyPem = generateTestRsaPrivateKeyPem();
+
+        auto mockUnique = std::make_unique<MockFirestoreTransport>();
+        auto* mock = mockUnique.get();
+
+        auto& engine = core::sync::FirestoreSyncEngine::instance();
+        engine.setServiceAccountForTesting(sa);
+        engine.setTransportForTesting(std::move(mockUnique));
+        QVERIFY(!engine.ensureDbSyncId().isEmpty());
+
+        // 1. Rolled-back transaction must NOT leave anything in sync_outbox
+        const int beforeRollback = engine.pendingCount();
+        const auto rbRes = db.transaction([&]() -> database::DbResult {
+            auto r = db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('corp-rb', 'RB', 'Rollback Corp');"_s, {});
+            if (!r.ok) return r;
+            return {false, u"forced rollback"_s};
+        });
+        QVERIFY(!rbRes.ok);
+        QCOMPARE(engine.pendingCount(), beforeRollback);
+
+        // 2. Commit INSERT, UPDATE, and DELETE while offline
+        QVERIFY(db.execPrepared(u"INSERT INTO corporations(id, code, name) VALUES('corp-1', 'C1', 'Corp One');"_s, {}).ok);
+        QVERIFY(db.execPrepared(u"UPDATE corporations SET name='Corp One Updated' WHERE id='corp-1';"_s, {}).ok);
+        QVERIFY(db.execPrepared(u"DELETE FROM corporations WHERE id='corp-1';"_s, {}).ok);
+
+        const int pendingOffline = engine.pendingCount();
+        QVERIFY(pendingOffline >= 3);
+
+        // Attempt flush while offline: must stay PENDING
+        mock->online = false;
+        QVERIFY(!engine.flushOnce());
+        QCOMPARE(engine.pendingCount(), pendingOffline);
+        QCOMPARE(mock->commitCalls, 0);
+
+        // 3. Network comes back online: flush must send all pending items and mark SYNCED
+        mock->online = true;
+        QVERIFY(engine.flushOnce());
+        QCOMPARE(engine.pendingCount(), 0);
+        QCOMPARE(mock->commitCalls, 1);
+        const QJsonArray writes = mock->committedPayloads.first().value(u"writes"_s).toArray();
+        QVERIFY(writes.size() >= 4); // 1 metadata doc + 3 outbox ops
+
+        engine.resetDefaultsForTesting();
+        db.close();
+    }
+};
+
+QTEST_MAIN(FirestoreSyncTest)
+#include "test_firestore_sync.moc"

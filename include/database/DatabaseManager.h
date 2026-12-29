@@ -58,16 +58,29 @@ public:
     void recordRxBytes(quint64 bytes) { rxBytes_.fetch_add(bytes, std::memory_order_relaxed); }
     quint64 txBytes() const { return txBytes_.load(std::memory_order_relaxed); }
     quint64 rxBytes() const { return rxBytes_.load(std::memory_order_relaxed); }
+    void setPostCommitHook(std::function<void()> hook);
 
 private:
+    struct PendingOutboxEvent {
+        QString tableName;
+        qint64 rowid{0};
+    };
+
     DatabaseManager() = default;
     ~DatabaseManager();
 
     DbResult bindParams(sqlite3_stmt* stmt, const QVector<QVariant>& params);
+    void flushPendingOutbox();
+    bool hasSyncOutboxTable();
+    static void sqliteUpdateHook(void* userData, int op, const char* dbName, const char* tableName, qint64 rowid);
 
     mutable QRecursiveMutex mutex_;
     sqlite3* db_{nullptr};
     int txDepth_{0};
+    bool suppressOutboxHook_{false};
+    bool hasOutboxMutation_{false};
+    QVector<PendingOutboxEvent> pendingOutbox_;
+    std::function<void()> postCommitHook_;
     QString dbPath_;
     QString passphrase_;
     std::atomic<quint64> txBytes_{0};

@@ -157,4 +157,10 @@ if(Qt6Test_FOUND)
     )
     target_link_libraries(e2e_ui_test PRIVATE salaryreport_core Qt6::Test)
     add_test(NAME E2EUiTests COMMAND e2e_ui_test)
+
+    add_executable(test_firestore_sync
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_firestore_sync.cpp"
+    )
+    target_link_libraries(test_firestore_sync PRIVATE salaryreport_core Qt6::Test)
+    add_test(NAME FirestoreSyncTests COMMAND test_firestore_sync)
 endif()
