@@ -493,6 +493,7 @@ bool FirestoreSyncEngine::pullOnce() {
         QSet<QString> remoteIds;
         QString pageToken;
 
+        bool skipDeleteCheck = false;
         do {
             QString listUrl = u"%1/%2?pageSize=300"_s.arg(baseDocUrl, tbl);
             if (!pageToken.isEmpty()) {
@@ -500,7 +501,10 @@ bool FirestoreSyncEngine::pullOnce() {
             }
             const HttpResponse lr = transport->getJson(listUrl, token);
             db.recordRxBytes(lr.rxBytes);
-            if (lr.statusCode == 404) break;
+            if (lr.statusCode == 404) {
+                skipDeleteCheck = true;
+                break;
+            }
             if (!lr.error.isEmpty() || lr.statusCode < 200 || lr.statusCode >= 300) return false;
 
             const QJsonObject rootObj = QJsonDocument::fromJson(lr.body).object();
@@ -558,6 +562,7 @@ bool FirestoreSyncEngine::pullOnce() {
             }
 
             // Delete local rows that were previously synced but removed in Firestore
+            if (skipDeleteCheck) return {true, {}};
             QStringList syncedLocalIds;
             db.query(u"SELECT DISTINCT record_id FROM sync_outbox WHERE table_name=? AND status='SYNCED';"_s, {tbl},
                      [&](sqlite3_stmt* s) { syncedLocalIds.append(DatabaseManager::colText(s, 0)); });

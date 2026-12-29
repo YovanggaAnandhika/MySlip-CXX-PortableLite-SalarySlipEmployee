@@ -288,8 +288,23 @@ private slots:
                                })},
              }}},
         };
+        const QJsonObject branchList{
+            {u"documents"_s,
+             QJsonArray{QJsonObject{
+                 {u"name"_s,
+                  u"projects/hndgs-test/databases/(default)/documents/databases/%1/branches/b1"_s.arg(syncId)},
+                 {u"fields"_s, core::sync::FirestoreSyncEngine::toFirestoreFields(QJsonObject{
+                                   {u"id"_s, u"b1"_s},
+                                   {u"corporation_id"_s, u"c1"_s},
+                                   {u"code"_s, u"HO"_s},
+                                   {u"name"_s, u"Pusat"_s},
+                               })},
+             }}},
+        };
         mock->getRoutes.insert(rootUrl + u"/corporations"_s,
                                {200, QJsonDocument(corpList).toJson(QJsonDocument::Compact), {}, 0, 128});
+        mock->getRoutes.insert(rootUrl + u"/branches"_s,
+                               {200, QJsonDocument(branchList).toJson(QJsonDocument::Compact), {}, 0, 128});
         mock->getRoutes.insert(rootUrl, {200, QJsonDocument(goodMeta).toJson(QJsonDocument::Compact), {}, 0, 64});
         QVERIFY(engine.pullOnce());
 
