@@ -297,61 +297,62 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     progressBar_->setVisible(false);
     root->addWidget(progressBar_);
 
-    // Edge-to-edge bottom bar: Left (Back), Center (Modern Dots), Right (Selanjutnya / Setup & Migrasi)
+    // Edge-to-edge bottom bar: 20% Left (Back), 60% Center (Modern Dots), 20% Right (Selanjutnya / Setup & Migrasi)
     bottomBar_ = new QWidget(this);
     bottomBar_->setObjectName(u"WizardBottomBar"_s);
     bottomBar_->setAttribute(Qt::WA_StyledBackground, true);
-    bottomBar_->setFixedHeight(74);
+    bottomBar_->setFixedHeight(56);
     auto* botLay = new QHBoxLayout(bottomBar_);
-    botLay->setContentsMargins(32, 0, 32, 0);
-    botLay->setSpacing(12);
+    botLay->setContentsMargins(0, 0, 0, 0);
+    botLay->setSpacing(0);
 
     auto* leftSlot = new QWidget(bottomBar_);
-    leftSlot->setFixedWidth(160);
+    leftSlot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* leftLay = new QHBoxLayout(leftSlot);
     leftLay->setContentsMargins(0, 0, 0, 0);
+    leftLay->setSpacing(0);
     backBtn_ = new QPushButton(u"Kembali"_s, leftSlot);
-    backBtn_->setFixedSize(116, 42);
+    backBtn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     backBtn_->setCursor(Qt::PointingHandCursor);
     connect(backBtn_, &QPushButton::clicked, this, [this]() { goToStep(0); });
     leftLay->addWidget(backBtn_);
-    leftLay->addStretch(1);
 
-    auto* dotsWrap = new QWidget(bottomBar_);
-    auto* dotsLay = new QHBoxLayout(dotsWrap);
-    dotsLay->setContentsMargins(0, 0, 0, 0);
-    dotsLay->setSpacing(8);
-    dot1_ = new QWidget(dotsWrap);
-    dot2_ = new QWidget(dotsWrap);
-    dotsLay->addWidget(dot1_);
-    dotsLay->addWidget(dot2_);
+    auto* centerSlot = new QWidget(bottomBar_);
+    centerSlot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto* centerLay = new QHBoxLayout(centerSlot);
+    centerLay->setContentsMargins(0, 0, 0, 0);
+    centerLay->setSpacing(8);
+    centerLay->addStretch(1);
+    dot1_ = new QWidget(centerSlot);
+    dot2_ = new QWidget(centerSlot);
+    centerLay->addWidget(dot1_);
+    centerLay->addWidget(dot2_);
+    centerLay->addStretch(1);
 
     auto* rightSlot = new QWidget(bottomBar_);
-    rightSlot->setFixedWidth(160);
+    rightSlot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* rightLay = new QHBoxLayout(rightSlot);
     rightLay->setContentsMargins(0, 0, 0, 0);
-    rightLay->addStretch(1);
+    rightLay->setSpacing(0);
 
     nextBtn_ = new QPushButton(u"Selanjutnya"_s, rightSlot);
-    nextBtn_->setObjectName(u"PrimaryBtn"_s);
-    nextBtn_->setFixedSize(140, 42);
+    nextBtn_->setObjectName(u"WizardPrimaryBtn"_s);
+    nextBtn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     nextBtn_->setCursor(Qt::PointingHandCursor);
     connect(nextBtn_, &QPushButton::clicked, this, &InitialSetupPage::onNextFromPath);
 
     submitBtn_ = new QPushButton(u"Setup & Migrasi"_s, rightSlot);
-    submitBtn_->setObjectName(u"PrimaryBtn"_s);
-    submitBtn_->setFixedSize(156, 42);
+    submitBtn_->setObjectName(u"WizardPrimaryBtn"_s);
+    submitBtn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     submitBtn_->setCursor(Qt::PointingHandCursor);
     connect(submitBtn_, &QPushButton::clicked, this, &InitialSetupPage::onCreateSetup);
 
     rightLay->addWidget(nextBtn_);
     rightLay->addWidget(submitBtn_);
 
-    botLay->addWidget(leftSlot);
-    botLay->addStretch(1);
-    botLay->addWidget(dotsWrap, 0, Qt::AlignCenter);
-    botLay->addStretch(1);
-    botLay->addWidget(rightSlot);
+    botLay->addWidget(leftSlot, 2);   // 20%
+    botLay->addWidget(centerSlot, 6); // 60%
+    botLay->addWidget(rightSlot, 2);  // 20%
     root->addWidget(bottomBar_);
 
     setThemeMode(mode_);
@@ -387,6 +388,18 @@ void InitialSetupPage::updateStepVisuals() {
         bottomBar_->setStyleSheet(u"QWidget#WizardBottomBar { background-color: %1; border-top: 1px solid %2; }"_s
                                       .arg(c.surface.name(), c.border.name()));
     }
+    const QString backStyle =
+        u"QPushButton { background-color: transparent; color: %1; border: none; border-radius: 0px; "
+        "font-size: 13px; font-weight: 600; } "
+        "QPushButton:hover { background-color: %2; }"_s.arg(c.textPrimary.name(), c.surfaceHover.name());
+    const QString primaryFlatStyle =
+        u"QPushButton { background-color: %1; color: #FFFFFF; border: none; border-radius: 0px; "
+        "font-size: 13px; font-weight: 700; } "
+        "QPushButton:hover:!disabled { background-color: %2; } "
+        "QPushButton:disabled { opacity: 0.55; }"_s.arg(c.accent.name(), c.accentHover.name());
+    if (backBtn_) backBtn_->setStyleSheet(backStyle);
+    if (nextBtn_) nextBtn_->setStyleSheet(primaryFlatStyle);
+    if (submitBtn_) submitBtn_->setStyleSheet(primaryFlatStyle);
     if (stepCountLbl_) {
         stepCountLbl_->setText(step == 0 ? u"Langkah 1 dari 2"_s : u"Langkah 2 dari 2"_s);
         stepCountLbl_->setStyleSheet(
