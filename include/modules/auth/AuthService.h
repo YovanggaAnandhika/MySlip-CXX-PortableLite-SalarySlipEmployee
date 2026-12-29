@@ -19,6 +19,7 @@ public:
     static SessionRecord currentSession();
     static void setCurrentSession(const SessionRecord& session);
     static bool hasPermission(const QString& permissionCode);
+    static bool hasAnyPermission(const QStringList& permissionCodes);
 
 private:
     AuthRepository repo_;

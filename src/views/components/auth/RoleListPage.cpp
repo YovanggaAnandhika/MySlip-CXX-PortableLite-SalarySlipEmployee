@@ -1,5 +1,6 @@
 #include "views/components/auth/AccountPages.h"
 
+#include "modules/auth/AuthService.h"
 #include "views/components/auth/tabs/AccountRoleJunctionTab.h"
 #include "views/components/auth/tabs/PermissionListTab.h"
 #include "views/components/auth/tabs/RoleGroupListTab.h"
@@ -48,14 +49,43 @@ RoleListPage::RoleListPage(const QString& corpId, const QString& branchId, Theme
     });
 
     tabHost_->bindAddButton(addBtn);
-    tabHost_->setTabs({
-        {u"role_groups"_s, u"Grup"_s, u"Tambah Grup Role Baru"_s,
-         [this](QWidget* p) { return new RoleGroupListTab(corpId_, branchId_, mode_, p); }},
-        {u"account_roles"_s, u"Akses Akun"_s, u"Tambah Akses Role Akun"_s,
-         [this](QWidget* p) { return new AccountRoleJunctionTab(corpId_, branchId_, mode_, p); }},
-        {u"permissions"_s, u"Permission"_s, u"Tambah Permission Baru"_s,
-         [this](QWidget* p) { return new PermissionListTab(corpId_, branchId_, mode_, p); }},
-    });
+    struct RoleTabRule {
+        SubTabDescriptor desc;
+        QStringList perms;
+        QStringList addPerms;
+    };
+    const QList<RoleTabRule> allTabs = {
+        {{u"role_groups"_s, u"Grup"_s, u"Tambah Grup Role Baru"_s,
+          [this](QWidget* p) { return new RoleGroupListTab(corpId_, branchId_, mode_, p); }},
+         {u"master.account.manage"_s, u"auth.role.view"_s, u"auth.role.manage"_s},
+         {u"master.account.manage"_s, u"auth.role.manage"_s}},
+        {{u"account_roles"_s, u"Akses Akun"_s, u"Tambah Akses Role Akun"_s,
+          [this](QWidget* p) { return new AccountRoleJunctionTab(corpId_, branchId_, mode_, p); }},
+         {u"master.account.manage"_s, u"auth.role.view"_s, u"auth.role.manage"_s},
+         {u"master.account.manage"_s, u"auth.role.manage"_s}},
+        {{u"permissions"_s, u"Permission"_s, u"Tambah Permission Baru"_s,
+          [this](QWidget* p) { return new PermissionListTab(corpId_, branchId_, mode_, p); }},
+         {u"master.account.manage"_s, u"auth.role.view"_s, u"auth.permission.manage"_s},
+         {u"master.account.manage"_s, u"auth.permission.manage"_s}},
+    };
+
+    QList<SubTabDescriptor> allowedTabs;
+    QList<QStringList> allowedAddPerms;
+    for (const auto& t : allTabs) {
+        if (modules::auth::AuthService::hasAnyPermission(t.perms)) {
+            allowedTabs.append(t.desc);
+            allowedAddPerms.append(t.addPerms);
+        }
+    }
+    connect(tabHost_, &LazySubTabHost::activeTabChanged, this,
+            [addBtn, allowedAddPerms](int idx, ISubTabPage*, const QString&) {
+                const bool canAdd = (idx >= 0 && idx < allowedAddPerms.size())
+                                        ? modules::auth::AuthService::hasAnyPermission(allowedAddPerms[idx])
+                                        : false;
+                addBtn->setVisible(canAdd);
+            });
+    addBtn->setVisible(!allowedAddPerms.isEmpty() && modules::auth::AuthService::hasAnyPermission(allowedAddPerms.first()));
+    tabHost_->setTabs(allowedTabs);
 
     root->addWidget(tabHost_, 1);
 }

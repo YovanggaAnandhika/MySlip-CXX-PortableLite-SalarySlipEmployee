@@ -42,6 +42,13 @@ bool AuthService::hasPermission(const QString& permissionCode) {
     return false;
 }
 
+bool AuthService::hasAnyPermission(const QStringList& permissionCodes) {
+    for (const QString& code : permissionCodes) {
+        if (hasPermission(code)) return true;
+    }
+    return false;
+}
+
 LoginOutcome AuthService::login(const QString& usernameOrEmail, const QString& password) {
     if (!database::DatabaseManager::instance().isOpen()) {
         return {false, u"Database SQLite terenkripsi belum dibuka. Periksa Local Config."_s, {}};

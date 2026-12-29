@@ -379,10 +379,13 @@ void SalaryWorkspacePage::setupHeaderBar() {
         profileInfo->setEnabled(false);
         menu.addSeparator();
         auto* myProfileAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Users, fg), u"Profil Saya"_s);
-        auto* sessionsAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Clock, fg), u"Sesi Login"_s);
-        auto* logoutAct = menu.addAction(makeVectorIcon(IconKind::Logout, QColor(u"#EF4444"_s), 16), u"Keluar"_s);
         connect(myProfileAct, &QAction::triggered, this, &SalaryWorkspacePage::openMyProfileTab);
-        connect(sessionsAct, &QAction::triggered, this, [this]() { openOrFocusModuleTab(3, u"Sesi Login"_s); });
+        if (modules::auth::AuthService::hasAnyPermission(
+                {u"master.account.manage"_s, u"auth.session.view"_s, u"auth.session.revoke"_s})) {
+            auto* sessionsAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Clock, fg), u"Sesi Login"_s);
+            connect(sessionsAct, &QAction::triggered, this, [this]() { openOrFocusModuleTab(3, u"Sesi Login"_s); });
+        }
+        auto* logoutAct = menu.addAction(makeVectorIcon(IconKind::Logout, QColor(u"#EF4444"_s), 16), u"Keluar"_s);
         connect(logoutAct, &QAction::triggered, this, [this]() {
             if (FramelessModalDialog::confirm(u"Keluar"_s, u"Keluar dari sesi saat ini?"_s, mode_, this, true)) {
                 emit logoutRequested();
@@ -429,9 +432,12 @@ void SalaryWorkspacePage::setupSidebar() {
     vl->setContentsMargins(8, 12, 8, 12);
     vl->setSpacing(4);
 
+    int currentGroupIdx = -1;
     auto addGroup = [&](const QString& text) {
+        ++currentGroupIdx;
         auto* lbl = new QLabel(text, inner);
         lbl->setObjectName(u"SectionTitle"_s);
+        lbl->setProperty("groupIdx", currentGroupIdx);
         vl->addWidget(lbl);
     };
 
@@ -443,6 +449,7 @@ void SalaryWorkspacePage::setupSidebar() {
         btn->setCursor(Qt::PointingHandCursor);
         btn->setMinimumHeight(50);
         btn->setProperty("moduleIdx", idx);
+        btn->setProperty("groupIdx", currentGroupIdx);
         btn->setProperty("reqPerm", perm);
         btn->setProperty("navTitle", title);
 
@@ -747,6 +754,7 @@ void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& ses
     }
     if (initials.isEmpty()) initials = u"MS"_s;
     avatarBtn_->setText(initials);
+    modules::auth::AuthService::setCurrentSession(session);
     loadCorpBranchSelectors();
     updateSidebarPermissions();
     tabWidget_->setEmptyState(tabWidget_->count() == 0);
@@ -871,11 +879,51 @@ void SalaryWorkspacePage::applyTenantContext(const QString& corpId, const QStrin
     }
 }
 
+static bool canAccessSidebarModule(int moduleIdx) {
+    using modules::auth::AuthService;
+    switch (moduleIdx) {
+    case 0:
+        return AuthService::hasAnyPermission({u"salary.view"_s, u"salary.import"_s, u"salary.delete"_s,
+                                              u"salary.delete_all"_s, u"salary.pdf.download"_s, u"salary.pdf.preview"_s,
+                                              u"salary.email.send"_s});
+    case 1:
+        return AuthService::hasAnyPermission({u"master.account.manage"_s, u"auth.account.view"_s,
+                                              u"auth.account.create"_s, u"auth.account.edit"_s,
+                                              u"auth.account.delete"_s});
+    case 2:
+        return AuthService::hasAnyPermission(
+            {u"master.account.manage"_s, u"auth.role.view"_s, u"auth.role.manage"_s, u"auth.permission.manage"_s});
+    case 3:
+        return AuthService::hasAnyPermission(
+            {u"master.account.manage"_s, u"auth.session.view"_s, u"auth.session.revoke"_s});
+    case 4:
+        return AuthService::hasAnyPermission({u"master.org.manage"_s, u"master.corp.manage"_s,
+                                              u"master.branch.manage"_s, u"master.dept.manage"_s,
+                                              u"master.division.manage"_s, u"master.job.manage"_s,
+                                              u"master.component.manage"_s, u"master.tax.manage"_s,
+                                              u"master.csv_mapping.manage"_s});
+    case 5:
+        return AuthService::hasAnyPermission({u"config.smtp.manage"_s, u"smtp.test.send"_s});
+    default:
+        return false;
+    }
+}
+
 void SalaryWorkspacePage::updateSidebarPermissions() {
+    QSet<int> visibleGroups;
     for (auto* btn : navButtons_) {
-        const QString req = btn->property("reqPerm").toString();
-        const bool allowed = req.isEmpty() || session_.permissions.isEmpty() || session_.permissions.contains(req);
+        const int moduleIdx = btn->property("moduleIdx").toInt();
+        const bool allowed = canAccessSidebarModule(moduleIdx);
         btn->setVisible(allowed);
+        if (allowed) {
+            visibleGroups.insert(btn->property("groupIdx").toInt());
+        }
+    }
+    if (sidebar_) {
+        for (auto* lbl : sidebar_->findChildren<QLabel*>(u"SectionTitle"_s)) {
+            const int g = lbl->property("groupIdx").toInt();
+            lbl->setVisible(visibleGroups.contains(g));
+        }
     }
 }
 
@@ -1079,6 +1127,11 @@ void SalaryWorkspacePage::openMyProfileTab() {
 }
 
 void SalaryWorkspacePage::openOrFocusModuleTab(int moduleIdx, const QString& title) {
+    if (!canAccessSidebarModule(moduleIdx)) {
+        FramelessModalDialog::notice(u"Akses Ditolak"_s, u"Anda tidak memiliki izin untuk membuka modul ini."_s,
+                                     mode_, this);
+        return;
+    }
     const QString key = u"module:%1:%2:%3"_s.arg(moduleIdx).arg(activeCorpId_, activeBranchId_);
     if (focusExistingTab(key)) return;
 
