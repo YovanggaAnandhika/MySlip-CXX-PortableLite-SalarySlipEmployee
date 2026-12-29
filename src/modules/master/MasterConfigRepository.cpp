@@ -11,32 +11,40 @@ namespace salaryreport::modules::master {
 
 QVector<SalaryComponentRecord> MasterConfigRepository::listSalaryComponents(const QString& corpId,
                                                                             const QString& branchId) const {
-    QVector<SalaryComponentRecord> rows;
-    QString sql =
-        u"SELECT sc.id, sc.corporation_id, sc.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "sc.code, sc.name, sc.category, sc.is_taxable, sc.sort_order, sc.is_active "
-        "FROM salary_components sc "
-        "LEFT JOIN corporations c ON c.id = sc.corporation_id "
-        "LEFT JOIN branches b ON b.id = sc.branch_id WHERE 1=1 "_s;
+    return listSalaryComponentsPaged(corpId, branchId, -1, 0).items;
+}
+
+PagedResult<SalaryComponentRecord> MasterConfigRepository::listSalaryComponentsPaged(const QString& corpId,
+                                                                                     const QString& branchId, int limit,
+                                                                                     int offset) const {
+    PagedResult<SalaryComponentRecord> res;
+    QString where = u"salary_components sc WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"sc"_s, corpId, branchId);
-    sql += u" ORDER BY sc.sort_order ASC, sc.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"sc"_s, corpId, branchId);
+    DatabaseManager::instance().query(u"SELECT count(*) FROM "_s + where + u";"_s, params,
+                                      [&](sqlite3_stmt* s) { res.totalCount = DatabaseManager::colInt(s, 0); });
+
+    QString sql = u"SELECT sc.id, sc.corporation_id, sc.branch_id, sc.code, sc.name, sc.category, "
+                  "sc.is_taxable, sc.sort_order, sc.is_active FROM "_s +
+                  where + u" ORDER BY sc.sort_order ASC, sc.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         SalaryComponentRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.code = DatabaseManager::colText(s, 5);
-        r.name = DatabaseManager::colText(s, 6);
-        r.category = DatabaseManager::colText(s, 7);
-        r.isTaxable = DatabaseManager::colInt(s, 8) == 1;
-        r.sortOrder = DatabaseManager::colInt(s, 9);
-        r.isActive = DatabaseManager::colInt(s, 10) == 1;
-        rows.append(r);
+        r.code = DatabaseManager::colText(s, 3);
+        r.name = DatabaseManager::colText(s, 4);
+        r.category = DatabaseManager::colText(s, 5);
+        r.isTaxable = DatabaseManager::colInt(s, 6) == 1;
+        r.sortOrder = DatabaseManager::colInt(s, 7);
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult MasterConfigRepository::upsertSalaryComponent(SalaryComponentRecord& comp) {
@@ -56,33 +64,40 @@ database::DbResult MasterConfigRepository::deleteSalaryComponent(const QString& 
 }
 
 QVector<TaxConfigRecord> MasterConfigRepository::listTaxConfigs(const QString& corpId, const QString& branchId) const {
-    QVector<TaxConfigRecord> rows;
-    QString sql =
-        u"SELECT t.id, t.corporation_id, t.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "t.code, t.name, t.tax_type, t.rate, t.is_deduction_from_thp, t.is_default_active, COALESCE(t.description,'') "
-        "FROM tax_configs t "
-        "LEFT JOIN corporations c ON c.id = t.corporation_id "
-        "LEFT JOIN branches b ON b.id = t.branch_id WHERE 1=1 "_s;
+    return listTaxConfigsPaged(corpId, branchId, -1, 0).items;
+}
+
+PagedResult<TaxConfigRecord> MasterConfigRepository::listTaxConfigsPaged(const QString& corpId, const QString& branchId,
+                                                                         int limit, int offset) const {
+    PagedResult<TaxConfigRecord> res;
+    QString where = u"tax_configs t WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"t"_s, corpId, branchId);
-    sql += u" ORDER BY t.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"t"_s, corpId, branchId);
+    DatabaseManager::instance().query(u"SELECT count(*) FROM "_s + where + u";"_s, params,
+                                      [&](sqlite3_stmt* s) { res.totalCount = DatabaseManager::colInt(s, 0); });
+
+    QString sql = u"SELECT t.id, t.corporation_id, t.branch_id, t.code, t.name, t.tax_type, t.rate, "
+                  "t.is_deduction_from_thp, t.is_default_active, COALESCE(t.description,'') FROM "_s +
+                  where + u" ORDER BY t.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         TaxConfigRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.code = DatabaseManager::colText(s, 5);
-        r.name = DatabaseManager::colText(s, 6);
-        r.taxType = DatabaseManager::colText(s, 7);
-        r.rate = DatabaseManager::colDouble(s, 8);
-        r.isDeductionFromThp = DatabaseManager::colInt(s, 9) == 1;
-        r.isDefaultActive = DatabaseManager::colInt(s, 10) == 1;
-        r.description = DatabaseManager::colText(s, 11);
-        rows.append(r);
+        r.code = DatabaseManager::colText(s, 3);
+        r.name = DatabaseManager::colText(s, 4);
+        r.taxType = DatabaseManager::colText(s, 5);
+        r.rate = DatabaseManager::colDouble(s, 6);
+        r.isDeductionFromThp = DatabaseManager::colInt(s, 7) == 1;
+        r.isDefaultActive = DatabaseManager::colInt(s, 8) == 1;
+        r.description = DatabaseManager::colText(s, 9);
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult MasterConfigRepository::upsertTaxConfig(TaxConfigRecord& tax) {
@@ -104,38 +119,46 @@ database::DbResult MasterConfigRepository::deleteTaxConfig(const QString& id) {
 
 QVector<CsvColumnMappingRecord> MasterConfigRepository::listCsvMappings(const QString& corpId, const QString& branchId,
                                                                         const QString& profileName) const {
-    QVector<CsvColumnMappingRecord> rows;
-    QString sql =
-        u"SELECT m.id, m.corporation_id, m.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "m.profile_name, m.excel_column_header, m.target_type, m.target_key, m.is_required, m.is_active, m.sort_order "
-        "FROM csv_column_mappings m "
-        "LEFT JOIN corporations c ON c.id = m.corporation_id "
-        "LEFT JOIN branches b ON b.id = m.branch_id WHERE 1=1 "_s;
+    return listCsvMappingsPaged(corpId, branchId, profileName, -1, 0).items;
+}
+
+PagedResult<CsvColumnMappingRecord> MasterConfigRepository::listCsvMappingsPaged(const QString& corpId,
+                                                                                 const QString& branchId,
+                                                                                 const QString& profileName, int limit,
+                                                                                 int offset) const {
+    PagedResult<CsvColumnMappingRecord> res;
+    QString where = u"csv_column_mappings m WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"m"_s, corpId, branchId);
+    DatabaseManager::appendTenantFilter(where, params, u"m"_s, corpId, branchId);
     if (!profileName.trimmed().isEmpty()) {
-        sql += u" AND m.profile_name=? "_s;
+        where += u" AND m.profile_name=?"_s;
         params.append(profileName.trimmed());
     }
-    sql += u" ORDER BY m.profile_name ASC, m.sort_order ASC, m.excel_column_header ASC;"_s;
+    DatabaseManager::instance().query(u"SELECT count(*) FROM "_s + where + u";"_s, params,
+                                      [&](sqlite3_stmt* s) { res.totalCount = DatabaseManager::colInt(s, 0); });
 
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    QString sql = u"SELECT m.id, m.corporation_id, m.branch_id, m.profile_name, m.excel_column_header, "
+                  "m.target_type, m.target_key, m.is_required, m.is_active, m.sort_order FROM "_s +
+                  where + u" ORDER BY m.profile_name ASC, m.sort_order ASC, m.excel_column_header ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         CsvColumnMappingRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.profileName = DatabaseManager::colText(s, 5);
-        r.excelColumnHeader = DatabaseManager::colText(s, 6);
-        r.targetType = DatabaseManager::colText(s, 7);
-        r.targetKey = DatabaseManager::colText(s, 8);
-        r.isRequired = DatabaseManager::colInt(s, 9) == 1;
-        r.isActive = DatabaseManager::colInt(s, 10) == 1;
-        r.sortOrder = DatabaseManager::colInt(s, 11);
-        rows.append(r);
+        r.profileName = DatabaseManager::colText(s, 3);
+        r.excelColumnHeader = DatabaseManager::colText(s, 4);
+        r.targetType = DatabaseManager::colText(s, 5);
+        r.targetKey = DatabaseManager::colText(s, 6);
+        r.isRequired = DatabaseManager::colInt(s, 7) == 1;
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
+        r.sortOrder = DatabaseManager::colInt(s, 9);
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult MasterConfigRepository::upsertCsvMapping(CsvColumnMappingRecord& map) {

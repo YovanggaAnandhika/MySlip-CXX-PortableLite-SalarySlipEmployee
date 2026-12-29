@@ -9,24 +9,43 @@ using salaryreport::database::DatabaseManager;
 
 namespace salaryreport::modules::organization {
 
+namespace {
+int countTable(const QString& whereSql, const QVector<QVariant>& params) {
+    int total = 0;
+    DatabaseManager::instance().query(u"SELECT count(*) FROM "_s + whereSql, params,
+                                      [&](sqlite3_stmt* s) { total = DatabaseManager::colInt(s, 0); });
+    return total;
+}
+} // namespace
+
 QVector<CorporationRecord> OrganizationRepository::listCorporations() const {
-    QVector<CorporationRecord> rows;
-    DatabaseManager::instance().query(
+    return listCorporationsPaged(-1, 0).items;
+}
+
+PagedResult<CorporationRecord> OrganizationRepository::listCorporationsPaged(int limit, int offset) const {
+    PagedResult<CorporationRecord> res;
+    res.totalCount = countTable(u"corporations"_s, {});
+    QString sql =
         u"SELECT id, code, name, COALESCE(npwp,''), COALESCE(address,''), COALESCE(phone,''), COALESCE(email,''), is_active "
-        "FROM corporations ORDER BY code ASC;"_s,
-        {}, [&](sqlite3_stmt* s) {
-            CorporationRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.code = DatabaseManager::colText(s, 1);
-            r.name = DatabaseManager::colText(s, 2);
-            r.npwp = DatabaseManager::colText(s, 3);
-            r.address = DatabaseManager::colText(s, 4);
-            r.phone = DatabaseManager::colText(s, 5);
-            r.email = DatabaseManager::colText(s, 6);
-            r.isActive = DatabaseManager::colInt(s, 7) == 1;
-            rows.append(r);
-        });
-    return rows;
+        "FROM corporations ORDER BY code ASC"_s;
+    QVector<QVariant> params;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
+        CorporationRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.code = DatabaseManager::colText(s, 1);
+        r.name = DatabaseManager::colText(s, 2);
+        r.npwp = DatabaseManager::colText(s, 3);
+        r.address = DatabaseManager::colText(s, 4);
+        r.phone = DatabaseManager::colText(s, 5);
+        r.email = DatabaseManager::colText(s, 6);
+        r.isActive = DatabaseManager::colInt(s, 7) == 1;
+        res.items.append(r);
+    });
+    return res;
 }
 
 database::DbResult OrganizationRepository::upsertCorporation(CorporationRecord& corp) {
@@ -46,29 +65,38 @@ database::DbResult OrganizationRepository::deleteCorporation(const QString& id) 
 }
 
 QVector<BranchRecord> OrganizationRepository::listBranches(const QString& corpId) const {
-    QVector<BranchRecord> rows;
-    QString sql =
-        u"SELECT b.id, b.corporation_id, COALESCE(c.name,''), b.code, b.name, COALESCE(b.address,''), "
-        "COALESCE(b.phone,''), COALESCE(b.email,''), b.is_head_office, b.is_active "
-        "FROM branches b LEFT JOIN corporations c ON c.id = b.corporation_id WHERE 1=1 "_s;
+    return listBranchesPaged(corpId, -1, 0).items;
+}
+
+PagedResult<BranchRecord> OrganizationRepository::listBranchesPaged(const QString& corpId, int limit, int offset) const {
+    PagedResult<BranchRecord> res;
+    QString where = u"branches b WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"b"_s, corpId, QString());
-    sql += u" ORDER BY c.name ASC, b.is_head_office DESC, b.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"b"_s, corpId, QString());
+    res.totalCount = countTable(where, params);
+
+    QString sql =
+        u"SELECT b.id, b.corporation_id, b.code, b.name, COALESCE(b.address,''), "
+        "COALESCE(b.phone,''), COALESCE(b.email,''), b.is_head_office, b.is_active FROM "_s +
+        where + u" ORDER BY b.is_head_office DESC, b.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         BranchRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
-        r.corporationName = DatabaseManager::colText(s, 2);
-        r.code = DatabaseManager::colText(s, 3);
-        r.name = DatabaseManager::colText(s, 4);
-        r.address = DatabaseManager::colText(s, 5);
-        r.phone = DatabaseManager::colText(s, 6);
-        r.email = DatabaseManager::colText(s, 7);
-        r.isHeadOffice = DatabaseManager::colInt(s, 8) == 1;
-        r.isActive = DatabaseManager::colInt(s, 9) == 1;
-        rows.append(r);
+        r.code = DatabaseManager::colText(s, 2);
+        r.name = DatabaseManager::colText(s, 3);
+        r.address = DatabaseManager::colText(s, 4);
+        r.phone = DatabaseManager::colText(s, 5);
+        r.email = DatabaseManager::colText(s, 6);
+        r.isHeadOffice = DatabaseManager::colInt(s, 7) == 1;
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult OrganizationRepository::upsertBranch(BranchRecord& branch) {
@@ -89,30 +117,35 @@ database::DbResult OrganizationRepository::deleteBranch(const QString& id) {
 }
 
 QVector<DepartmentRecord> OrganizationRepository::listDepartments(const QString& corpId, const QString& branchId) const {
-    QVector<DepartmentRecord> rows;
-    QString sql =
-        u"SELECT d.id, d.corporation_id, d.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "d.code, d.name, COALESCE(d.description,''), d.is_active "
-        "FROM accounts_departments d "
-        "LEFT JOIN corporations c ON c.id = d.corporation_id "
-        "LEFT JOIN branches b ON b.id = d.branch_id WHERE 1=1 "_s;
+    return listDepartmentsPaged(corpId, branchId, -1, 0).items;
+}
+
+PagedResult<DepartmentRecord> OrganizationRepository::listDepartmentsPaged(const QString& corpId, const QString& branchId,
+                                                                           int limit, int offset) const {
+    PagedResult<DepartmentRecord> res;
+    QString where = u"accounts_departments d WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"d"_s, corpId, branchId);
-    sql += u" ORDER BY d.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"d"_s, corpId, branchId);
+    res.totalCount = countTable(where, params);
+
+    QString sql = u"SELECT d.id, d.corporation_id, d.branch_id, d.code, d.name, COALESCE(d.description,''), d.is_active FROM "_s +
+                  where + u" ORDER BY d.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         DepartmentRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.code = DatabaseManager::colText(s, 5);
-        r.name = DatabaseManager::colText(s, 6);
-        r.description = DatabaseManager::colText(s, 7);
-        r.isActive = DatabaseManager::colInt(s, 8) == 1;
-        rows.append(r);
+        r.code = DatabaseManager::colText(s, 3);
+        r.name = DatabaseManager::colText(s, 4);
+        r.description = DatabaseManager::colText(s, 5);
+        r.isActive = DatabaseManager::colInt(s, 6) == 1;
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult OrganizationRepository::upsertDepartment(DepartmentRecord& dept) {
@@ -131,33 +164,38 @@ database::DbResult OrganizationRepository::deleteDepartment(const QString& id) {
 }
 
 QVector<DivisionRecord> OrganizationRepository::listDivisions(const QString& corpId, const QString& branchId) const {
-    QVector<DivisionRecord> rows;
-    QString sql =
-        u"SELECT v.id, v.corporation_id, v.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "COALESCE(v.department_id,''), COALESCE(d.name,''), v.code, v.name, COALESCE(v.description,''), v.is_active "
-        "FROM accounts_divisions v "
-        "LEFT JOIN corporations c ON c.id = v.corporation_id "
-        "LEFT JOIN branches b ON b.id = v.branch_id "
-        "LEFT JOIN accounts_departments d ON d.id = v.department_id WHERE 1=1 "_s;
+    return listDivisionsPaged(corpId, branchId, -1, 0).items;
+}
+
+PagedResult<DivisionRecord> OrganizationRepository::listDivisionsPaged(const QString& corpId, const QString& branchId,
+                                                                     int limit, int offset) const {
+    PagedResult<DivisionRecord> res;
+    QString where = u"accounts_divisions v WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"v"_s, corpId, branchId);
-    sql += u" ORDER BY v.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"v"_s, corpId, branchId);
+    res.totalCount = countTable(where, params);
+
+    QString sql =
+        u"SELECT v.id, v.corporation_id, v.branch_id, COALESCE(v.department_id,''), v.code, v.name, "
+        "COALESCE(v.description,''), v.is_active FROM "_s +
+        where + u" ORDER BY v.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         DivisionRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.departmentId = DatabaseManager::colText(s, 5);
-        r.departmentName = DatabaseManager::colText(s, 6);
-        r.code = DatabaseManager::colText(s, 7);
-        r.name = DatabaseManager::colText(s, 8);
-        r.description = DatabaseManager::colText(s, 9);
-        r.isActive = DatabaseManager::colInt(s, 10) == 1;
-        rows.append(r);
+        r.departmentId = DatabaseManager::colText(s, 3);
+        r.code = DatabaseManager::colText(s, 4);
+        r.name = DatabaseManager::colText(s, 5);
+        r.description = DatabaseManager::colText(s, 6);
+        r.isActive = DatabaseManager::colInt(s, 7) == 1;
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult OrganizationRepository::upsertDivision(DivisionRecord& div) {
@@ -176,35 +214,39 @@ database::DbResult OrganizationRepository::deleteDivision(const QString& id) {
 }
 
 QVector<JobTitleRecord> OrganizationRepository::listJobTitles(const QString& corpId, const QString& branchId) const {
-    QVector<JobTitleRecord> rows;
-    QString sql =
-        u"SELECT j.id, j.corporation_id, j.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
-        "COALESCE(j.division_id,''), COALESCE(v.name,''), j.code, j.name, COALESCE(j.level,''), "
-        "COALESCE(j.description,''), j.is_active "
-        "FROM accounts_job_titles j "
-        "LEFT JOIN corporations c ON c.id = j.corporation_id "
-        "LEFT JOIN branches b ON b.id = j.branch_id "
-        "LEFT JOIN accounts_divisions v ON v.id = j.division_id WHERE 1=1 "_s;
+    return listJobTitlesPaged(corpId, branchId, -1, 0).items;
+}
+
+PagedResult<JobTitleRecord> OrganizationRepository::listJobTitlesPaged(const QString& corpId, const QString& branchId,
+                                                                     int limit, int offset) const {
+    PagedResult<JobTitleRecord> res;
+    QString where = u"accounts_job_titles j WHERE 1=1"_s;
     QVector<QVariant> params;
-    DatabaseManager::appendTenantFilter(sql, params, u"j"_s, corpId, branchId);
-    sql += u" ORDER BY j.code ASC;"_s;
-    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+    DatabaseManager::appendTenantFilter(where, params, u"j"_s, corpId, branchId);
+    res.totalCount = countTable(where, params);
+
+    QString sql =
+        u"SELECT j.id, j.corporation_id, j.branch_id, COALESCE(j.division_id,''), j.code, j.name, "
+        "COALESCE(j.level,''), COALESCE(j.description,''), j.is_active FROM "_s +
+        where + u" ORDER BY j.code ASC"_s;
+    if (limit > 0) {
+        sql += u" LIMIT ? OFFSET ?"_s;
+        params << limit << offset;
+    }
+    DatabaseManager::instance().query(sql + u";"_s, params, [&](sqlite3_stmt* s) {
         JobTitleRecord r;
         r.id = DatabaseManager::colText(s, 0);
         r.corporationId = DatabaseManager::colText(s, 1);
         r.branchId = DatabaseManager::colText(s, 2);
-        r.corporationName = DatabaseManager::colText(s, 3);
-        r.branchName = DatabaseManager::colText(s, 4);
-        r.divisionId = DatabaseManager::colText(s, 5);
-        r.divisionName = DatabaseManager::colText(s, 6);
-        r.code = DatabaseManager::colText(s, 7);
-        r.name = DatabaseManager::colText(s, 8);
-        r.level = DatabaseManager::colText(s, 9);
-        r.description = DatabaseManager::colText(s, 10);
-        r.isActive = DatabaseManager::colInt(s, 11) == 1;
-        rows.append(r);
+        r.divisionId = DatabaseManager::colText(s, 3);
+        r.code = DatabaseManager::colText(s, 4);
+        r.name = DatabaseManager::colText(s, 5);
+        r.level = DatabaseManager::colText(s, 6);
+        r.description = DatabaseManager::colText(s, 7);
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
+        res.items.append(r);
     });
-    return rows;
+    return res;
 }
 
 database::DbResult OrganizationRepository::upsertJobTitle(JobTitleRecord& job) {
