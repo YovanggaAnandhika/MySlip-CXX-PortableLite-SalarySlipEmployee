@@ -928,7 +928,7 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     root->addWidget(pg);
     if (outPagination) *outPagination = pg;
 
-    auto mapRow = [pg](int r) { return (r >= 0 && pg) ? (pg->offset() + r) : r; };
+    auto mapRow = [](int r) { return r; };
     auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
                              : std::function<void(int)>();
     auto mappedDelete = onDelete ? std::function<void(int)>([onDelete, mapRow](int r) { onDelete(mapRow(r)); })
@@ -975,7 +975,7 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     root->addWidget(pg);
     if (outPagination) *outPagination = pg;
 
-    auto mapRow = [pg](int r) { return (r >= 0 && pg) ? (pg->offset() + r) : r; };
+    auto mapRow = [](int r) { return r; };
     auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
                              : std::function<void(int)>();
     auto mappedDelete = onDelete ? std::function<void(int)>([onDelete, mapRow](int r) { onDelete(mapRow(r)); })
