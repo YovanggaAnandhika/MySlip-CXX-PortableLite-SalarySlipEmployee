@@ -88,8 +88,10 @@ DbResult DatabaseManager::exec(const QString& sql) {
     if (!db_) {
         return {false, QStringLiteral("Database belum dibuka.")};
     }
+    const QByteArray sqlUtf8 = sql.toUtf8();
+    txBytes_.fetch_add(static_cast<quint64>(sqlUtf8.size()), std::memory_order_relaxed);
     char* errMsg = nullptr;
-    const int rc = sqlite3_exec(db_, sql.toUtf8().constData(), nullptr, nullptr, &errMsg);
+    const int rc = sqlite3_exec(db_, sqlUtf8.constData(), nullptr, nullptr, &errMsg);
     if (rc != SQLITE_OK) {
         const QString err = errMsg ? QString::fromUtf8(errMsg) : QString::fromUtf8(sqlite3_errmsg(db_));
         if (errMsg) {
@@ -111,10 +113,13 @@ DbResult DatabaseManager::bindParams(sqlite3_stmt* stmt, const QVector<QVariant>
             rc = sqlite3_bind_int(stmt, idx, v.toBool() ? 1 : 0);
         } else if (v.typeId() == QMetaType::Int || v.typeId() == QMetaType::LongLong) {
             rc = sqlite3_bind_int64(stmt, idx, v.toLongLong());
+            txBytes_.fetch_add(8, std::memory_order_relaxed);
         } else if (v.typeId() == QMetaType::Double) {
             rc = sqlite3_bind_double(stmt, idx, v.toDouble());
+            txBytes_.fetch_add(8, std::memory_order_relaxed);
         } else {
             const QByteArray utf8 = v.toString().toUtf8();
+            txBytes_.fetch_add(static_cast<quint64>(utf8.size()), std::memory_order_relaxed);
             rc = sqlite3_bind_text(stmt, idx, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
         }
         if (rc != SQLITE_OK) {
@@ -129,8 +134,10 @@ DbResult DatabaseManager::execPrepared(const QString& sql, const QVector<QVarian
     if (!db_) {
         return {false, QStringLiteral("Database belum dibuka.")};
     }
+    const QByteArray sqlUtf8 = sql.toUtf8();
+    txBytes_.fetch_add(static_cast<quint64>(sqlUtf8.size()), std::memory_order_relaxed);
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db_, sql.toUtf8().constData(), -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(db_, sqlUtf8.constData(), -1, &stmt, nullptr) != SQLITE_OK) {
         return {false, QString::fromUtf8(sqlite3_errmsg(db_))};
     }
     const auto bindRes = bindParams(stmt, params);
@@ -153,8 +160,10 @@ bool DatabaseManager::query(const QString& sql, const QVector<QVariant>& params,
         if (errorOut) *errorOut = QStringLiteral("Database belum dibuka.");
         return false;
     }
+    const QByteArray sqlUtf8 = sql.toUtf8();
+    txBytes_.fetch_add(static_cast<quint64>(sqlUtf8.size()), std::memory_order_relaxed);
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db_, sql.toUtf8().constData(), -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(db_, sqlUtf8.constData(), -1, &stmt, nullptr) != SQLITE_OK) {
         if (errorOut) *errorOut = QString::fromUtf8(sqlite3_errmsg(db_));
         return false;
     }
@@ -166,6 +175,12 @@ bool DatabaseManager::query(const QString& sql, const QVector<QVariant>& params,
     }
     int rc = SQLITE_OK;
     while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        const int cols = sqlite3_column_count(stmt);
+        quint64 rowBytes = 16;
+        for (int c = 0; c < cols; ++c) {
+            rowBytes += static_cast<quint64>(qMax(4, sqlite3_column_bytes(stmt, c)));
+        }
+        rxBytes_.fetch_add(rowBytes, std::memory_order_relaxed);
         rowCallback(stmt);
     }
     const bool ok = (rc == SQLITE_DONE);

@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVariant>
 #include <QVector>
+#include <atomic>
 #include <functional>
 
 struct sqlite3;
@@ -39,6 +40,11 @@ public:
     static int colInt(sqlite3_stmt* stmt, int col);
     static double colDouble(sqlite3_stmt* stmt, int col);
 
+    void recordTxBytes(quint64 bytes) { txBytes_.fetch_add(bytes, std::memory_order_relaxed); }
+    void recordRxBytes(quint64 bytes) { rxBytes_.fetch_add(bytes, std::memory_order_relaxed); }
+    quint64 txBytes() const { return txBytes_.load(std::memory_order_relaxed); }
+    quint64 rxBytes() const { return rxBytes_.load(std::memory_order_relaxed); }
+
 private:
     DatabaseManager() = default;
     ~DatabaseManager();
@@ -49,6 +55,8 @@ private:
     sqlite3* db_{nullptr};
     QString dbPath_;
     QString passphrase_;
+    std::atomic<quint64> txBytes_{0};
+    std::atomic<quint64> rxBytes_{0};
 };
 
 } // namespace salaryreport::database
