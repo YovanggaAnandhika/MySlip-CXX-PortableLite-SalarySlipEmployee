@@ -132,4 +132,22 @@ if(Qt6Test_FOUND)
     )
     target_link_libraries(test_salaryreport PRIVATE salaryreport_core Qt6::Test)
     add_test(NAME SalaryReportTests COMMAND test_salaryreport)
+
+    add_executable(e2e_module_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_module_test.cpp"
+    )
+    target_link_libraries(e2e_module_test PRIVATE salaryreport_core Qt6::Test)
+    add_test(NAME E2EModuleTests COMMAND e2e_module_test)
+
+    add_executable(e2e_crud_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_crud_test.cpp"
+    )
+    target_link_libraries(e2e_crud_test PRIVATE salaryreport_core Qt6::Test)
+    add_test(NAME E2ECrudTests COMMAND e2e_crud_test)
+
+    add_executable(e2e_ui_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_ui_test.cpp"
+    )
+    target_link_libraries(e2e_ui_test PRIVATE salaryreport_core Qt6::Test)
+    add_test(NAME E2EUiTests COMMAND e2e_ui_test)
 endif()

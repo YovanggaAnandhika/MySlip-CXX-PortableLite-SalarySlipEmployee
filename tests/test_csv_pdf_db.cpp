@@ -3,6 +3,7 @@
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryCsvParser.h"
@@ -286,23 +287,24 @@ private slots:
         QVERIFY(hasCorpCol);
         QVERIFY(hasBranchCol);
 
+        modules::common::LookupRepository lookup;
         const auto allBranches = modules::organization::OrganizationRepository().listBranches(QString());
         QVERIFY(!allBranches.isEmpty());
-        QVERIFY(!allBranches.first().corporationName.isEmpty());
+        QVERIFY(!lookup.resolveCorporationNames({allBranches.first().corporationId}).value(allBranches.first().corporationId).isEmpty());
 
         const auto allAccounts = modules::auth::AuthRepository().listAccounts(QString(), QString());
         QCOMPARE(allAccounts.size(), 41);
-        QVERIFY(!allAccounts.first().corporationName.isEmpty());
-        QVERIFY(!allAccounts.first().branchName.isEmpty());
+        QVERIFY(!lookup.resolveCorporationNames({allAccounts.first().corporationId}).value(allAccounts.first().corporationId).isEmpty());
+        QVERIFY(!lookup.resolveBranchNames({allAccounts.first().branchId}).value(allAccounts.first().branchId).isEmpty());
 
         const auto allBatches = modules::salary::SalaryRepository().listBatches(QString(), QString());
         QCOMPARE(allBatches.size(), 2);
-        QVERIFY(!allBatches.first().corporationName.isEmpty());
-        QVERIFY(!allBatches.first().branchName.isEmpty());
+        QVERIFY(!lookup.resolveCorporationNames({allBatches.first().corporationId}).value(allBatches.first().corporationId).isEmpty());
+        QVERIFY(!lookup.resolveBranchNames({allBatches.first().branchId}).value(allBatches.first().branchId).isEmpty());
 
         const auto allSmtp = modules::smtp::SmtpConfigRepository().listConfigs(QString(), QString());
         QVERIFY(!allSmtp.isEmpty());
-        QVERIFY(!allSmtp.first().corporationName.isEmpty());
+        QVERIFY(!lookup.resolveCorporationNames({allSmtp.first().corporationId}).value(allSmtp.first().corporationId).isEmpty());
 
         db.close();
     }

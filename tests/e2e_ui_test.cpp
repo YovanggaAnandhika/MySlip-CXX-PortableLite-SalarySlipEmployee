@@ -1,0 +1,134 @@
+#include "database/DatabaseManager.h"
+#include "database/MigrationRunner.h"
+#include "database/seeders/SeederRunner.h"
+#include "modules/auth/AuthRepository.h"
+#include "views/components/auth/AccountPages.h"
+#include "views/components/common/PaginationBar.h"
+#include "views/components/common/tabs/LazySubTabHost.h"
+#include "views/components/master/MasterPanel.h"
+#include "views/pages/workspace/SalaryWorkspacePage.h"
+#include "views/pages/workspace/WorkspaceTabWidgets.h"
+
+#include <QLabel>
+#include <QPushButton>
+#include <QTabBar>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QtTest/QtTest>
+
+using namespace Qt::StringLiterals;
+using namespace salaryreport;
+
+class E2EUiTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void testWorkspaceDefaultAllScopeAndLeftTabs() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"ui_ws.db"_s), u"UiSecret123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        const auto accounts = modules::auth::AuthRepository().listAccounts(QString(), QString());
+        QVERIFY(!accounts.isEmpty());
+
+        modules::auth::SessionRecord sess;
+        sess.accountId = accounts.first().id;
+        sess.corporationId = accounts.first().corporationId;
+        sess.branchId = accounts.first().branchId;
+        sess.username = accounts.first().username;
+        sess.fullName = accounts.first().fullName;
+        sess.employeeCode = accounts.first().employeeCode;
+        sess.loggedIn = true;
+
+        views::SalaryWorkspacePage page;
+        page.resize(1280, 800);
+        page.refreshContext(sess);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+        auto* tabs = page.findChild<views::WorkspaceTabWidget*>(u"WorkspaceTabs"_s);
+        QVERIFY(tabs != nullptr);
+        QVERIFY(tabs->count() >= 1);
+        QCOMPARE(tabs->tabBar()->tabRect(0).left(), 0);
+
+        bool hasAllCorpLabel = false;
+        bool hasAllBranchLabel = false;
+        for (auto* lbl : page.findChildren<QLabel*>()) {
+            if (lbl->text() == u"Semua Perusahaan"_s) hasAllCorpLabel = true;
+            if (lbl->text() == u"Semua Cabang"_s) hasAllBranchLabel = true;
+        }
+        QVERIFY(hasAllCorpLabel);
+        QVERIFY(hasAllBranchLabel);
+
+        db.close();
+    }
+
+    void testAsyncAccountListPaginationAndLookup() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"ui_acc.db"_s), u"UiAccSecret123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        views::auth::AccountListPage accPage(QString(), QString(), views::ThemeMode::Light);
+        auto* tbl = accPage.findChild<QTableWidget*>();
+        auto* pg = accPage.findChild<views::PaginationBar*>();
+        QVERIFY(tbl != nullptr);
+        QVERIFY(pg != nullptr);
+
+        QVERIFY(QTest::qWaitFor([tbl]() { return tbl->rowCount() == 20; }, 3000));
+        QVERIFY(!tbl->item(0, 1)->text().isEmpty()); // Perusahaan resolved via LookupRepository
+        QVERIFY(!tbl->item(0, 2)->text().isEmpty()); // Cabang resolved via LookupRepository
+        QCOMPARE(pg->currentPage(), 1);
+
+        auto navBtns = pg->findChildren<QPushButton*>(u"PaginationNavButton"_s);
+        QCOMPARE(navBtns.size(), 4);
+        navBtns[3]->click(); // Last page (page 3 -> 1 row)
+        QVERIFY(QTest::qWaitFor([tbl]() { return tbl->rowCount() == 1; }, 3000));
+        QCOMPARE(pg->currentPage(), 3);
+
+        db.close();
+    }
+
+    void testLazyMasterAndRoleSubTabs() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"ui_subtabs.db"_s), u"UiSubSecret123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        views::master::MasterPanel master(QString(), QString(), views::ThemeMode::Light);
+        auto* masterTabs = master.findChild<QTabBar*>(u"SubTabBar"_s);
+        QVERIFY(masterTabs != nullptr);
+        QCOMPARE(masterTabs->count(), 8);
+        masterTabs->setCurrentIndex(1); // Cabang
+        QVERIFY(QTest::qWaitFor([&master]() {
+            for (auto* t : master.findChildren<QTableWidget*>()) {
+                if (t->isVisible() && t->rowCount() > 0) return true;
+            }
+            return false;
+        }, 3000));
+
+        views::auth::RoleListPage rolePage(QString(), QString(), views::ThemeMode::Light);
+        auto* roleTabs = rolePage.findChild<QTabBar*>(u"SubTabBar"_s);
+        QVERIFY(roleTabs != nullptr);
+        QCOMPARE(roleTabs->count(), 3);
+        roleTabs->setCurrentIndex(1); // Akses Akun (junction)
+        QVERIFY(QTest::qWaitFor([&rolePage]() {
+            for (auto* t : rolePage.findChildren<QTableWidget*>()) {
+                if (t->isVisible() && t->rowCount() > 0) return true;
+            }
+            return false;
+        }, 3000));
+
+        db.close();
+    }
+};
+
+QTEST_MAIN(E2EUiTest)
+#include "e2e_ui_test.moc"
