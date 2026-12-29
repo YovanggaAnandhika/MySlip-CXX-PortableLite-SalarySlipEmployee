@@ -21,8 +21,10 @@ namespace salaryreport::views::master {
 TaxConfigListTab::TaxConfigListTab(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Pajak / Iuran"_s, u"Tipe"_s, u"Tarif %"_s, u"Potong THP?"_s, u"Aktif Default?"_s},
-        1, [this]() { refreshData(); }, [this]() { openForm(nullptr); },
+        this,
+        {u"Kode"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Pajak / Iuran"_s, u"Tipe"_s, u"Tarif %"_s, u"Potong THP?"_s,
+         u"Aktif Default?"_s},
+        3, [this]() { refreshData(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
         },
@@ -59,17 +61,23 @@ void TaxConfigListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(t.code));
-        table_->setItem(r, 1, new QTableWidgetItem(t.name));
-        table_->setItem(r, 2, new QTableWidgetItem(t.taxType));
-        table_->setItem(r, 3, new QTableWidgetItem(QString::number(t.rate, 'f', 2)));
-        table_->setItem(r, 4, new QTableWidgetItem(t.isDeductionFromThp ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 5, new QTableWidgetItem(t.isDefaultActive ? u"Aktif"_s : u"Opsional"_s));
+        table_->setItem(r, 1, new QTableWidgetItem(t.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(t.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(t.name));
+        table_->setItem(r, 4, new QTableWidgetItem(t.taxType));
+        table_->setItem(r, 5, new QTableWidgetItem(QString::number(t.rate, 'f', 2)));
+        table_->setItem(r, 6, new QTableWidgetItem(t.isDeductionFromThp ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 7, new QTableWidgetItem(t.isDefaultActive ? u"Aktif"_s : u"Opsional"_s));
     }
     fitTableColumnsToContent(table_);
 }
 
 void TaxConfigListTab::openForm(const modules::master::TaxConfigRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"tax:edit:%1"_s.arg(existing->id) : u"tax:new"_s;
     const QString title = isEdit ? u"Edit Pajak: %1"_s.arg(existing->code) : u"Tambah Pajak"_s;
     auto* host = new QWidget();
@@ -100,7 +108,7 @@ void TaxConfigListTab::openForm(const modules::master::TaxConfigRecord* existing
     const QString id = isEdit ? existing->id : QString();
     QPointer<TaxConfigListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, codeE, nameE, typeC, rateS, dedSwitch,
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, codeE, nameE, typeC, rateS, dedSwitch,
              actSwitch, mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Pajak wajib diisi."_s, mode, host);

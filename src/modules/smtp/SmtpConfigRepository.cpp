@@ -12,28 +12,37 @@ namespace salaryreport::modules::smtp {
 QVector<SmtpConfigRecord> SmtpConfigRepository::listConfigs(const QString& corpId, const QString& branchId) const {
     QVector<SmtpConfigRecord> rows;
     const QString keyMat = DatabaseManager::instance().passphrase();
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, name, host, port, encryption, COALESCE(username,''), "
-        "COALESCE(password_encrypted,''), COALESCE(from_name,''), from_email, COALESCE(reply_to,''), is_default, is_active "
-        "FROM smtp_configs WHERE corporation_id=? AND branch_id=? ORDER BY is_default DESC, name ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            SmtpConfigRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.name = DatabaseManager::colText(s, 3);
-            r.host = DatabaseManager::colText(s, 4);
-            r.port = DatabaseManager::colInt(s, 5);
-            r.encryption = DatabaseManager::colText(s, 6);
-            r.username = DatabaseManager::colText(s, 7);
-            r.passwordPlain = core::PasswordHasher::decryptSecret(DatabaseManager::colText(s, 8), keyMat);
-            r.fromName = DatabaseManager::colText(s, 9);
-            r.fromEmail = DatabaseManager::colText(s, 10);
-            r.replyTo = DatabaseManager::colText(s, 11);
-            r.isDefault = DatabaseManager::colInt(s, 12) == 1;
-            r.isActive = DatabaseManager::colInt(s, 13) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT s.id, s.corporation_id, s.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "s.name, s.host, s.port, s.encryption, COALESCE(s.username,''), "
+        "COALESCE(s.password_encrypted,''), COALESCE(s.from_name,''), s.from_email, COALESCE(s.reply_to,''), "
+        "s.is_default, s.is_active "
+        "FROM smtp_configs s "
+        "LEFT JOIN corporations c ON c.id = s.corporation_id "
+        "LEFT JOIN branches b ON b.id = s.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"s"_s, corpId, branchId);
+    sql += u" ORDER BY s.is_default DESC, s.name ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        SmtpConfigRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.name = DatabaseManager::colText(s, 5);
+        r.host = DatabaseManager::colText(s, 6);
+        r.port = DatabaseManager::colInt(s, 7);
+        r.encryption = DatabaseManager::colText(s, 8);
+        r.username = DatabaseManager::colText(s, 9);
+        r.passwordPlain = core::PasswordHasher::decryptSecret(DatabaseManager::colText(s, 10), keyMat);
+        r.fromName = DatabaseManager::colText(s, 11);
+        r.fromEmail = DatabaseManager::colText(s, 12);
+        r.replyTo = DatabaseManager::colText(s, 13);
+        r.isDefault = DatabaseManager::colInt(s, 14) == 1;
+        r.isActive = DatabaseManager::colInt(s, 15) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "views/theme/SalaryTheme.h"
+
 #include <QColor>
 #include <QIcon>
 #include <QList>
@@ -94,6 +96,9 @@ struct PageRange {
 };
 
 PageRange computePageRange(PaginationBar* bar, int totalItems);
+
+bool ensureTenantForAction(const QString& currentCorpId, const QString& currentBranchId, QString& outCorpId,
+                           QString& outBranchId, ThemeMode mode, QWidget* parent, bool needBranch = true);
 
 QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, const QString& subtitle,
                                          const QStringList& headers, int stretchCol, const QString& addTip,

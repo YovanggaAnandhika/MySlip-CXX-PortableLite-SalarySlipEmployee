@@ -734,10 +734,10 @@ void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
 
 void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& session) {
     session_ = session;
-    activeCorpId_ = session.corporationId;
-    activeBranchId_ = session.branchId;
-    activeCorpName_ = session.corpName;
-    activeBranchName_ = session.branchName;
+    activeCorpId_.clear();
+    activeBranchId_.clear();
+    activeCorpName_ = u"Semua Perusahaan"_s;
+    activeBranchName_ = u"Semua Cabang"_s;
 
     userNameLbl_->setText(session.fullName);
     userRoleLbl_->setText(u"%1 · %2"_s.arg(session.employeeCode, session.username));
@@ -756,41 +756,40 @@ void SalaryWorkspacePage::refreshContext(const modules::auth::SessionRecord& ses
 }
 
 void SalaryWorkspacePage::loadCorpBranchSelectors() {
-    modules::organization::OrganizationRepository orgRepo;
-    const auto corps = orgRepo.listCorporations();
-    if (activeCorpId_.isEmpty() && !corps.isEmpty()) {
-        activeCorpId_ = corps.first().id;
-        activeCorpName_ = corps.first().name;
+    if (activeCorpId_.isEmpty()) {
+        activeCorpName_ = u"Semua Perusahaan"_s;
+        activeBranchId_.clear();
+        activeBranchName_ = u"Semua Cabang"_s;
     } else {
+        modules::organization::OrganizationRepository orgRepo;
+        const auto corps = orgRepo.listCorporations();
         for (const auto& c : corps) {
             if (c.id == activeCorpId_) {
                 activeCorpName_ = c.name;
                 break;
             }
         }
-    }
-
-    const auto branches = orgRepo.listBranches(activeCorpId_);
-    if (activeBranchId_.isEmpty() && !branches.isEmpty()) {
-        activeBranchId_ = branches.first().id;
-        activeBranchName_ = branches.first().name;
-    } else {
-        bool foundBranch = false;
-        for (const auto& b : branches) {
-            if (b.id == activeBranchId_) {
-                activeBranchName_ = b.name;
-                foundBranch = true;
-                break;
+        if (activeBranchId_.isEmpty()) {
+            activeBranchName_ = u"Semua Cabang"_s;
+        } else {
+            const auto branches = orgRepo.listBranches(activeCorpId_);
+            bool foundBranch = false;
+            for (const auto& b : branches) {
+                if (b.id == activeBranchId_) {
+                    activeBranchName_ = b.name;
+                    foundBranch = true;
+                    break;
+                }
+            }
+            if (!foundBranch) {
+                activeBranchId_.clear();
+                activeBranchName_ = u"Semua Cabang"_s;
             }
         }
-        if (!foundBranch && !branches.isEmpty()) {
-            activeBranchId_ = branches.first().id;
-            activeBranchName_ = branches.first().name;
-        }
     }
 
-    if (tenantCorpLbl_) tenantCorpLbl_->setText(activeCorpName_.isEmpty() ? u"Perusahaan"_s : activeCorpName_);
-    if (tenantBranchLbl_) tenantBranchLbl_->setText(activeBranchName_.isEmpty() ? u"-"_s : activeBranchName_);
+    if (tenantCorpLbl_) tenantCorpLbl_->setText(activeCorpName_);
+    if (tenantBranchLbl_) tenantBranchLbl_->setText(activeBranchName_);
 }
 
 void SalaryWorkspacePage::openTenantSwitcher() {
@@ -801,36 +800,30 @@ void SalaryWorkspacePage::openTenantSwitcher() {
         return;
     }
 
-    const QString originCorpId = session_.corporationId;
-    const QString originCorpName = session_.corpName;
-    const QString originBranchId = session_.branchId;
-    const QString originBranchName = session_.branchName;
-    const bool isSwitched = (activeCorpId_ != originCorpId || activeBranchId_ != originBranchId);
+    const bool isSwitched = (!activeCorpId_.isEmpty() || !activeBranchId_.isEmpty());
 
     QVector<OptionPickerDialog::Item> corpItems;
+    corpItems.push_back({QString(), u"Semua Perusahaan"_s, u"Tampilkan semua perusahaan & cabang"_s});
     for (const auto& c : corps) {
         corpItems.push_back({c.id, c.name, c.code});
     }
 
     OptionPickerDialog corpDlg(
-        u"Pilih Perusahaan"_s, u"Gunakan panah atas/bawah dan Enter untuk memilih perusahaan aktif."_s, corpItems,
+        u"Pilih Perusahaan"_s, u"Gunakan panah atas/bawah dan Enter untuk memilih filter perusahaan."_s, corpItems,
         activeCorpId_, isSwitched, mode_, this);
     if (corpDlg.exec() != QDialog::Accepted) return;
 
-    if (corpDlg.resetRequested()) {
-        applyTenantContext(originCorpId, originCorpName, originBranchId, originBranchName);
+    if (corpDlg.resetRequested() || corpDlg.selectedId().isEmpty()) {
+        applyTenantContext(QString(), u"Semua Perusahaan"_s, QString(), u"Semua Cabang"_s);
         return;
     }
 
     const QString targetCorpId = corpDlg.selectedId();
     const QString targetCorpName = corpDlg.selectedTitle();
     const auto branches = orgRepo.listBranches(targetCorpId);
-    if (branches.isEmpty()) {
-        FramelessModalDialog::notice(u"Cabang Kosong"_s, u"Perusahaan ini belum memiliki cabang."_s, mode_, this);
-        return;
-    }
 
     QVector<OptionPickerDialog::Item> branchItems;
+    branchItems.push_back({QString(), u"Semua Cabang"_s, u"Tampilkan semua cabang pada perusahaan ini"_s});
     for (const auto& b : branches) {
         branchItems.push_back({b.id, b.name, b.isHeadOffice ? u"%1 · Pusat"_s.arg(b.code) : b.code});
     }
@@ -846,11 +839,10 @@ void SalaryWorkspacePage::openTenantSwitcher() {
 
 void SalaryWorkspacePage::applyTenantContext(const QString& corpId, const QString& corpName, const QString& branchId,
                                             const QString& branchName) {
-    if (corpId.isEmpty() || branchId.isEmpty()) return;
     activeCorpId_ = corpId;
-    activeCorpName_ = corpName;
-    activeBranchId_ = branchId;
-    activeBranchName_ = branchName;
+    activeCorpName_ = corpName.isEmpty() ? u"Semua Perusahaan"_s : corpName;
+    activeBranchId_ = corpId.isEmpty() ? QString() : branchId;
+    activeBranchName_ = (corpId.isEmpty() || branchId.isEmpty()) ? u"Semua Cabang"_s : branchName;
 
     if (tenantCorpLbl_) tenantCorpLbl_->setText(activeCorpName_);
     if (tenantBranchLbl_) tenantBranchLbl_->setText(activeBranchName_);

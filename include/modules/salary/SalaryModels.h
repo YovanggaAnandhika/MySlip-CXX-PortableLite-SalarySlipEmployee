@@ -36,6 +36,8 @@ struct InvoiceSalaryItemRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString invoiceSalaryId;
     QString accountId;
     int rowNo{0};
@@ -64,6 +66,8 @@ struct InvoiceSalaryRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString batchNumber;
     int periodMonth{1};
     int periodYear{2026};

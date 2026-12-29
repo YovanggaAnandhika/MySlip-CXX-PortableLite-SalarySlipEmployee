@@ -18,7 +18,8 @@ namespace salaryreport::views::master {
 DepartmentListTab::DepartmentListTab(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Departemen"_s, u"Deskripsi"_s}, 2, [this]() { refreshData(); },
+        this, {u"Kode"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Departemen"_s, u"Deskripsi"_s}, 4,
+        [this]() { refreshData(); },
         [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -56,14 +57,20 @@ void DepartmentListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(d.code));
-        table_->setItem(r, 1, new QTableWidgetItem(d.name));
-        table_->setItem(r, 2, new QTableWidgetItem(d.description));
+        table_->setItem(r, 1, new QTableWidgetItem(d.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(d.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(d.name));
+        table_->setItem(r, 4, new QTableWidgetItem(d.description));
     }
     fitTableColumnsToContent(table_);
 }
 
 void DepartmentListTab::openForm(const modules::organization::DepartmentRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"dept:edit:%1"_s.arg(existing->id) : u"dept:new"_s;
     const QString title = isEdit ? u"Edit Departemen: %1"_s.arg(existing->code) : u"Tambah Departemen"_s;
     auto* host = new QWidget();
@@ -79,7 +86,7 @@ void DepartmentListTab::openForm(const modules::organization::DepartmentRecord* 
     const QString id = isEdit ? existing->id : QString();
     QPointer<DepartmentListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, codeE, nameE, descE, mode = mode_]() {
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, codeE, nameE, descE, mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Departemen wajib diisi."_s, mode, host);
                     return;

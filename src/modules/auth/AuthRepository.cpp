@@ -38,35 +38,41 @@ bool AuthRepository::findByUsernameOrEmail(const QString& identifier, AccountRec
 
 QVector<AccountRecord> AuthRepository::listAccounts(const QString& corpId, const QString& branchId) const {
     QVector<AccountRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT a.id, a.corporation_id, a.branch_id, COALESCE(a.department_id,''), COALESCE(a.division_id,''), "
-        "COALESCE(a.job_title_id,''), a.employee_code, a.username, a.full_name, COALESCE(a.email,''), "
-        "COALESCE(a.birth_date,''), a.is_active, COALESCE(d.name,''), COALESCE(v.name,''), COALESCE(j.name,'') "
+    QString sql =
+        u"SELECT a.id, a.corporation_id, a.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "COALESCE(a.department_id,''), COALESCE(a.division_id,''), COALESCE(a.job_title_id,''), "
+        "a.employee_code, a.username, a.full_name, COALESCE(a.email,''), COALESCE(a.birth_date,''), a.is_active, "
+        "COALESCE(d.name,''), COALESCE(v.name,''), COALESCE(j.name,'') "
         "FROM accounts a "
+        "LEFT JOIN corporations c ON c.id = a.corporation_id "
+        "LEFT JOIN branches b ON b.id = a.branch_id "
         "LEFT JOIN accounts_departments d ON d.id = a.department_id "
         "LEFT JOIN accounts_divisions v ON v.id = a.division_id "
-        "LEFT JOIN accounts_job_titles j ON j.id = a.job_title_id "
-        "WHERE a.corporation_id = ? AND a.branch_id = ? "
-        "ORDER BY a.employee_code ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            AccountRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.departmentId = DatabaseManager::colText(s, 3);
-            r.divisionId = DatabaseManager::colText(s, 4);
-            r.jobTitleId = DatabaseManager::colText(s, 5);
-            r.employeeCode = DatabaseManager::colText(s, 6);
-            r.username = DatabaseManager::colText(s, 7);
-            r.fullName = DatabaseManager::colText(s, 8);
-            r.email = DatabaseManager::colText(s, 9);
-            r.birthDate = DatabaseManager::colText(s, 10);
-            r.isActive = DatabaseManager::colInt(s, 11) == 1;
-            r.departmentName = DatabaseManager::colText(s, 12);
-            r.divisionName = DatabaseManager::colText(s, 13);
-            r.jobTitleName = DatabaseManager::colText(s, 14);
-            rows.append(r);
-        });
+        "LEFT JOIN accounts_job_titles j ON j.id = a.job_title_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"a"_s, corpId, branchId);
+    sql += u" ORDER BY a.employee_code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        AccountRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.departmentId = DatabaseManager::colText(s, 5);
+        r.divisionId = DatabaseManager::colText(s, 6);
+        r.jobTitleId = DatabaseManager::colText(s, 7);
+        r.employeeCode = DatabaseManager::colText(s, 8);
+        r.username = DatabaseManager::colText(s, 9);
+        r.fullName = DatabaseManager::colText(s, 10);
+        r.email = DatabaseManager::colText(s, 11);
+        r.birthDate = DatabaseManager::colText(s, 12);
+        r.isActive = DatabaseManager::colInt(s, 13) == 1;
+        r.departmentName = DatabaseManager::colText(s, 14);
+        r.divisionName = DatabaseManager::colText(s, 15);
+        r.jobTitleName = DatabaseManager::colText(s, 16);
+        rows.append(r);
+    });
     for (auto& r : rows) {
         DatabaseManager::instance().query(
             u"SELECT r.name FROM accounts_role ar JOIN accounts_permissions_role r ON r.id = ar.role_id "
@@ -137,20 +143,28 @@ database::DbResult AuthRepository::deleteAccount(const QString& id) {
 
 QVector<RoleRecord> AuthRepository::listRoles(const QString& corpId, const QString& branchId) const {
     QVector<RoleRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, code, name, COALESCE(description,''), is_system "
-        "FROM accounts_permissions_role WHERE corporation_id=? AND branch_id=? ORDER BY is_system DESC, name ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            RoleRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.code = DatabaseManager::colText(s, 3);
-            r.name = DatabaseManager::colText(s, 4);
-            r.description = DatabaseManager::colText(s, 5);
-            r.isSystem = DatabaseManager::colInt(s, 6) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT r.id, r.corporation_id, r.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "r.code, r.name, COALESCE(r.description,''), r.is_system "
+        "FROM accounts_permissions_role r "
+        "LEFT JOIN corporations c ON c.id = r.corporation_id "
+        "LEFT JOIN branches b ON b.id = r.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"r"_s, corpId, branchId);
+    sql += u" ORDER BY r.is_system DESC, r.name ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        RoleRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.code = DatabaseManager::colText(s, 5);
+        r.name = DatabaseManager::colText(s, 6);
+        r.description = DatabaseManager::colText(s, 7);
+        r.isSystem = DatabaseManager::colInt(s, 8) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 
@@ -182,20 +196,28 @@ database::DbResult AuthRepository::upsertRole(const RoleRecord& role, const QStr
 
 QVector<PermissionListItem> AuthRepository::listPermissions(const QString& corpId, const QString& branchId) const {
     QVector<PermissionListItem> rows;
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, group_code, code, name, COALESCE(description,'') "
-        "FROM accounts_permissions_lists WHERE corporation_id=? AND branch_id=? ORDER BY group_code, code;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            PermissionListItem p;
-            p.id = DatabaseManager::colText(s, 0);
-            p.corporationId = DatabaseManager::colText(s, 1);
-            p.branchId = DatabaseManager::colText(s, 2);
-            p.groupCode = DatabaseManager::colText(s, 3);
-            p.code = DatabaseManager::colText(s, 4);
-            p.name = DatabaseManager::colText(s, 5);
-            p.description = DatabaseManager::colText(s, 6);
-            rows.append(p);
-        });
+    QString sql =
+        u"SELECT p.id, p.corporation_id, p.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "p.group_code, p.code, p.name, COALESCE(p.description,'') "
+        "FROM accounts_permissions_lists p "
+        "LEFT JOIN corporations c ON c.id = p.corporation_id "
+        "LEFT JOIN branches b ON b.id = p.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"p"_s, corpId, branchId);
+    sql += u" ORDER BY p.group_code, p.code;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        PermissionListItem p;
+        p.id = DatabaseManager::colText(s, 0);
+        p.corporationId = DatabaseManager::colText(s, 1);
+        p.branchId = DatabaseManager::colText(s, 2);
+        p.corporationName = DatabaseManager::colText(s, 3);
+        p.branchName = DatabaseManager::colText(s, 4);
+        p.groupCode = DatabaseManager::colText(s, 5);
+        p.code = DatabaseManager::colText(s, 6);
+        p.name = DatabaseManager::colText(s, 7);
+        p.description = DatabaseManager::colText(s, 8);
+        rows.append(p);
+    });
     return rows;
 }
 
@@ -276,26 +298,33 @@ database::DbResult AuthRepository::revokeSession(const QString& tokenHash) {
 
 QVector<SessionRecord> AuthRepository::listActiveSessions(const QString& corpId, const QString& branchId) const {
     QVector<SessionRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT s.id, s.corporation_id, s.branch_id, s.account_id, a.username, a.full_name, s.terminal_id, "
-        "COALESCE(s.device_label,''), s.expires_at "
-        "FROM accounts_sessions s JOIN accounts a ON a.id = s.account_id "
-        "WHERE s.corporation_id=? AND s.branch_id=? AND s.logout_at IS NULL AND s.revoked_at IS NULL "
-        "ORDER BY s.created_at DESC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            SessionRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.accountId = DatabaseManager::colText(s, 3);
-            r.username = DatabaseManager::colText(s, 4);
-            r.fullName = DatabaseManager::colText(s, 5);
-            r.terminalId = DatabaseManager::colText(s, 6);
-            r.deviceLabel = DatabaseManager::colText(s, 7);
-            r.expiresAt = DatabaseManager::colText(s, 8);
-            r.loggedIn = true;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT s.id, s.corporation_id, s.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "s.account_id, a.username, a.full_name, s.terminal_id, COALESCE(s.device_label,''), s.expires_at "
+        "FROM accounts_sessions s "
+        "JOIN accounts a ON a.id = s.account_id "
+        "LEFT JOIN corporations c ON c.id = s.corporation_id "
+        "LEFT JOIN branches b ON b.id = s.branch_id "
+        "WHERE s.logout_at IS NULL AND s.revoked_at IS NULL "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"s"_s, corpId, branchId);
+    sql += u" ORDER BY s.created_at DESC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        SessionRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corpName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.accountId = DatabaseManager::colText(s, 5);
+        r.username = DatabaseManager::colText(s, 6);
+        r.fullName = DatabaseManager::colText(s, 7);
+        r.terminalId = DatabaseManager::colText(s, 8);
+        r.deviceLabel = DatabaseManager::colText(s, 9);
+        r.expiresAt = DatabaseManager::colText(s, 10);
+        r.loggedIn = true;
+        rows.append(r);
+    });
     return rows;
 }
 

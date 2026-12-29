@@ -11,33 +11,40 @@ namespace salaryreport::modules::salary {
 
 QVector<InvoiceSalaryRecord> SalaryRepository::listBatches(const QString& corpId, const QString& branchId) const {
     QVector<InvoiceSalaryRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, batch_number, period_month, period_year, period_label, "
-        "COALESCE(source_filename,''), total_employees, total_gross, total_deductions, total_tax, total_ppn, "
-        "total_take_home, status, COALESCE(created_by,''), created_at "
-        "FROM invoices_salaries WHERE corporation_id=? AND branch_id=? "
-        "ORDER BY period_year DESC, period_month DESC, created_at DESC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            InvoiceSalaryRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.batchNumber = DatabaseManager::colText(s, 3);
-            r.periodMonth = DatabaseManager::colInt(s, 4);
-            r.periodYear = DatabaseManager::colInt(s, 5);
-            r.periodLabel = DatabaseManager::colText(s, 6);
-            r.sourceFilename = DatabaseManager::colText(s, 7);
-            r.totalEmployees = DatabaseManager::colInt(s, 8);
-            r.totalGross = DatabaseManager::colDouble(s, 9);
-            r.totalDeductions = DatabaseManager::colDouble(s, 10);
-            r.totalTax = DatabaseManager::colDouble(s, 11);
-            r.totalPpn = DatabaseManager::colDouble(s, 12);
-            r.totalTakeHome = DatabaseManager::colDouble(s, 13);
-            r.status = DatabaseManager::colText(s, 14);
-            r.createdBy = DatabaseManager::colText(s, 15);
-            r.createdAt = DatabaseManager::colText(s, 16);
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT s.id, s.corporation_id, s.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "s.batch_number, s.period_month, s.period_year, s.period_label, COALESCE(s.source_filename,''), "
+        "s.total_employees, s.total_gross, s.total_deductions, s.total_tax, s.total_ppn, s.total_take_home, "
+        "s.status, COALESCE(s.created_by,''), s.created_at "
+        "FROM invoices_salaries s "
+        "LEFT JOIN corporations c ON c.id = s.corporation_id "
+        "LEFT JOIN branches b ON b.id = s.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"s"_s, corpId, branchId);
+    sql += u" ORDER BY s.period_year DESC, s.period_month DESC, s.created_at DESC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        InvoiceSalaryRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.batchNumber = DatabaseManager::colText(s, 5);
+        r.periodMonth = DatabaseManager::colInt(s, 6);
+        r.periodYear = DatabaseManager::colInt(s, 7);
+        r.periodLabel = DatabaseManager::colText(s, 8);
+        r.sourceFilename = DatabaseManager::colText(s, 9);
+        r.totalEmployees = DatabaseManager::colInt(s, 10);
+        r.totalGross = DatabaseManager::colDouble(s, 11);
+        r.totalDeductions = DatabaseManager::colDouble(s, 12);
+        r.totalTax = DatabaseManager::colDouble(s, 13);
+        r.totalPpn = DatabaseManager::colDouble(s, 14);
+        r.totalTakeHome = DatabaseManager::colDouble(s, 15);
+        r.status = DatabaseManager::colText(s, 16);
+        r.createdBy = DatabaseManager::colText(s, 17);
+        r.createdAt = DatabaseManager::colText(s, 18);
+        rows.append(r);
+    });
     return rows;
 }
 
@@ -157,35 +164,41 @@ database::DbResult SalaryRepository::deleteBatch(const QString& batchId) {
 QVector<InvoiceSalaryItemRecord> SalaryRepository::listBatchItems(const QString& batchId) const {
     QVector<InvoiceSalaryItemRecord> rows;
     DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, invoice_salary_id, COALESCE(account_id,''), row_no, employee_code, "
-        "employee_name, COALESCE(employee_email,''), COALESCE(birth_date,''), COALESCE(division_name,''), "
-        "attendance_days, gross_total, deduction_total, tax_total, ppn_total, take_home_pay, email_status, "
-        "COALESCE(email_sent_at,''), COALESCE(email_error,''), COALESCE(pdf_downloaded_at,'') "
-        "FROM invoices_salaries_items WHERE invoice_salary_id=? ORDER BY row_no ASC, employee_code ASC;"_s,
+        u"SELECT i.id, i.corporation_id, i.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "i.invoice_salary_id, COALESCE(i.account_id,''), i.row_no, i.employee_code, i.employee_name, "
+        "COALESCE(i.employee_email,''), COALESCE(i.birth_date,''), COALESCE(i.division_name,''), "
+        "i.attendance_days, i.gross_total, i.deduction_total, i.tax_total, i.ppn_total, i.take_home_pay, "
+        "i.email_status, COALESCE(i.email_sent_at,''), COALESCE(i.email_error,''), COALESCE(i.pdf_downloaded_at,'') "
+        "FROM invoices_salaries_items i "
+        "LEFT JOIN corporations c ON c.id = i.corporation_id "
+        "LEFT JOIN branches b ON b.id = i.branch_id "
+        "WHERE i.invoice_salary_id=? ORDER BY i.row_no ASC, i.employee_code ASC;"_s,
         {batchId}, [&](sqlite3_stmt* s) {
             InvoiceSalaryItemRecord r;
             r.id = DatabaseManager::colText(s, 0);
             r.corporationId = DatabaseManager::colText(s, 1);
             r.branchId = DatabaseManager::colText(s, 2);
-            r.invoiceSalaryId = DatabaseManager::colText(s, 3);
-            r.accountId = DatabaseManager::colText(s, 4);
+            r.corporationName = DatabaseManager::colText(s, 3);
+            r.branchName = DatabaseManager::colText(s, 4);
+            r.invoiceSalaryId = DatabaseManager::colText(s, 5);
+            r.accountId = DatabaseManager::colText(s, 6);
             r.accountMatched = !r.accountId.isEmpty();
-            r.rowNo = DatabaseManager::colInt(s, 5);
-            r.employeeCode = DatabaseManager::colText(s, 6);
-            r.employeeName = DatabaseManager::colText(s, 7);
-            r.employeeEmail = DatabaseManager::colText(s, 8);
-            r.birthDate = DatabaseManager::colText(s, 9);
-            r.divisionName = DatabaseManager::colText(s, 10);
-            r.attendanceDays = DatabaseManager::colDouble(s, 11);
-            r.grossTotal = DatabaseManager::colDouble(s, 12);
-            r.deductionTotal = DatabaseManager::colDouble(s, 13);
-            r.taxTotal = DatabaseManager::colDouble(s, 14);
-            r.ppnTotal = DatabaseManager::colDouble(s, 15);
-            r.takeHomePay = DatabaseManager::colDouble(s, 16);
-            r.emailStatus = DatabaseManager::colText(s, 17);
-            r.emailSentAt = DatabaseManager::colText(s, 18);
-            r.emailError = DatabaseManager::colText(s, 19);
-            r.pdfDownloadedAt = DatabaseManager::colText(s, 20);
+            r.rowNo = DatabaseManager::colInt(s, 7);
+            r.employeeCode = DatabaseManager::colText(s, 8);
+            r.employeeName = DatabaseManager::colText(s, 9);
+            r.employeeEmail = DatabaseManager::colText(s, 10);
+            r.birthDate = DatabaseManager::colText(s, 11);
+            r.divisionName = DatabaseManager::colText(s, 12);
+            r.attendanceDays = DatabaseManager::colDouble(s, 13);
+            r.grossTotal = DatabaseManager::colDouble(s, 14);
+            r.deductionTotal = DatabaseManager::colDouble(s, 15);
+            r.taxTotal = DatabaseManager::colDouble(s, 16);
+            r.ppnTotal = DatabaseManager::colDouble(s, 17);
+            r.takeHomePay = DatabaseManager::colDouble(s, 18);
+            r.emailStatus = DatabaseManager::colText(s, 19);
+            r.emailSentAt = DatabaseManager::colText(s, 20);
+            r.emailError = DatabaseManager::colText(s, 21);
+            r.pdfDownloadedAt = DatabaseManager::colText(s, 22);
             rows.append(r);
         });
     return rows;

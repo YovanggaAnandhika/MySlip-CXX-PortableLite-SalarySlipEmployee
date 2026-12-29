@@ -19,7 +19,7 @@ namespace salaryreport::views::master {
 BranchListTab::BranchListTab(const QString& corpId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Cabang"_s, u"Pusat?"_s, u"Email"_s, u"Telepon"_s}, 1,
+        this, {u"Kode"_s, u"Perusahaan"_s, u"Nama Cabang"_s, u"Pusat?"_s, u"Email"_s, u"Telepon"_s}, 2,
         [this]() { refreshData(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -56,16 +56,21 @@ void BranchListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(b.code));
-        table_->setItem(r, 1, new QTableWidgetItem(b.name));
-        table_->setItem(r, 2, new QTableWidgetItem(b.isHeadOffice ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 3, new QTableWidgetItem(b.email));
-        table_->setItem(r, 4, new QTableWidgetItem(b.phone));
+        table_->setItem(r, 1, new QTableWidgetItem(b.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(b.name));
+        table_->setItem(r, 3, new QTableWidgetItem(b.isHeadOffice ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 4, new QTableWidgetItem(b.email));
+        table_->setItem(r, 5, new QTableWidgetItem(b.phone));
     }
     fitTableColumnsToContent(table_);
 }
 
 void BranchListTab::openForm(const modules::organization::BranchRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString dummyBranch;
+    if (!isEdit && !ensureTenantForAction(corpId_, QString(), targetCorpId, dummyBranch, mode_, this, false)) return;
+
     const QString key = isEdit ? u"branch:edit:%1"_s.arg(existing->id) : u"branch:new"_s;
     const QString title = isEdit ? u"Edit Cabang: %1"_s.arg(existing->code) : u"Tambah Cabang"_s;
     auto* host = new QWidget();
@@ -89,7 +94,7 @@ void BranchListTab::openForm(const modules::organization::BranchRecord* existing
     const QString id = isEdit ? existing->id : QString();
     QPointer<BranchListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, codeE, nameE, emailE, phoneE, addrE, hoSwitch, mode = mode_]() {
+            [self, host, id, key, corpId = targetCorpId, codeE, nameE, emailE, phoneE, addrE, hoSwitch, mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Cabang wajib diisi."_s, mode, host);
                     return;

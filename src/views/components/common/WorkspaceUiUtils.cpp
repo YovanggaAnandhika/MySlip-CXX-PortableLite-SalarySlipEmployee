@@ -1,6 +1,9 @@
 #include "views/components/common/WorkspaceUiUtils.h"
 
+#include "modules/organization/OrganizationRepository.h"
 #include "views/components/common/PaginationBar.h"
+#include "views/dialogs/common/FramelessModalDialog.h"
+#include "views/dialogs/common/OptionPickerDialog.h"
 #include "views/theme/HiDpiIconFactory.h"
 
 #include <QAbstractItemModel>
@@ -987,6 +990,53 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     attachTableContextMenu(
         table, {.onAdd = onAdd, .onEdit = mappedEdit, .onDelete = mappedDelete, .onRefresh = onRefresh});
     return table;
+}
+
+bool ensureTenantForAction(const QString& currentCorpId, const QString& currentBranchId, QString& outCorpId,
+                           QString& outBranchId, ThemeMode mode, QWidget* parent, bool needBranch) {
+    outCorpId = currentCorpId.trimmed();
+    outBranchId = needBranch ? currentBranchId.trimmed() : QString();
+    if (!outCorpId.isEmpty() && (!needBranch || !outBranchId.isEmpty())) {
+        return true;
+    }
+
+    modules::organization::OrganizationRepository orgRepo;
+    QString corpName;
+    if (outCorpId.isEmpty()) {
+        const auto corps = orgRepo.listCorporations();
+        if (corps.isEmpty()) {
+            FramelessModalDialog::notice(u"Perusahaan Kosong"_s, u"Belum ada data perusahaan."_s, mode, parent);
+            return false;
+        }
+        QVector<OptionPickerDialog::Item> items;
+        for (const auto& c : corps) items.push_back({c.id, c.name, c.code});
+        OptionPickerDialog dlg(u"Pilih Perusahaan Tujuan"_s,
+                               u"Filter header masih Semua Perusahaan. Pilih perusahaan untuk data baru:"_s, items,
+                               QString(), false, mode, parent);
+        if (dlg.exec() != QDialog::Accepted || dlg.selectedId().isEmpty()) return false;
+        outCorpId = dlg.selectedId();
+        corpName = dlg.selectedTitle();
+    }
+
+    if (needBranch && outBranchId.isEmpty()) {
+        const auto branches = orgRepo.listBranches(outCorpId);
+        if (branches.isEmpty()) {
+            FramelessModalDialog::notice(u"Cabang Kosong"_s, u"Perusahaan terpilih belum memiliki cabang."_s, mode,
+                                         parent);
+            return false;
+        }
+        QVector<OptionPickerDialog::Item> items;
+        for (const auto& b : branches) {
+            items.push_back({b.id, b.name, b.isHeadOffice ? u"%1 · Pusat"_s.arg(b.code) : b.code});
+        }
+        OptionPickerDialog dlg(u"Pilih Cabang Tujuan"_s,
+                               corpName.isEmpty() ? u"Pilih cabang untuk data baru:"_s
+                                                  : u"Perusahaan: %1 · Pilih cabang:"_s.arg(corpName),
+                               items, QString(), false, mode, parent);
+        if (dlg.exec() != QDialog::Accepted || dlg.selectedId().isEmpty()) return false;
+        outBranchId = dlg.selectedId();
+    }
+    return true;
 }
 
 } // namespace salaryreport::views::ui_utils

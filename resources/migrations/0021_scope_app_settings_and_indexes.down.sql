@@ -1,0 +1,11 @@
+DROP INDEX IF EXISTS idx_inv_sal_tax_corp_branch;
+DROP INDEX IF EXISTS idx_inv_sal_comp_corp_branch;
+DROP INDEX IF EXISTS idx_inv_sal_items_corp_branch;
+DROP INDEX IF EXISTS idx_sessions_corp_branch;
+DROP INDEX IF EXISTS idx_role_perm_corp_branch;
+DROP INDEX IF EXISTS idx_perm_lists_corp_branch;
+DROP INDEX IF EXISTS idx_acc_role_corp_branch;
+DROP INDEX IF EXISTS idx_perm_role_corp_branch;
+DROP INDEX IF EXISTS idx_app_settings_corp_branch;
+ALTER TABLE app_settings DROP COLUMN branch_id;
+ALTER TABLE app_settings DROP COLUMN corporation_id;

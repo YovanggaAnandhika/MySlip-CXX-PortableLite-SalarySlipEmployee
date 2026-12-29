@@ -24,7 +24,9 @@ SmtpConfigPanel::SmtpConfigPanel(const QString& corpId, const QString& branchId,
     table_ = createStandardListScaffold(
         this, u"Konfigurasi Server SMTP"_s,
         u"Profil email pengirim slip gaji"_s,
-        {u"Nama Profil"_s, u"Host"_s, u"Port"_s, u"Enkripsi"_s, u"From Email"_s, u"Default?"_s}, 4,
+        {u"Nama Profil"_s, u"Perusahaan"_s, u"Cabang"_s, u"Host"_s, u"Port"_s, u"Enkripsi"_s, u"From Email"_s,
+         u"Default?"_s},
+        6,
         u"Tambah Profil SMTP Baru"_s, [this]() { refresh(); }, [this]() { openSmtpFormTab(nullptr); },
         [this](int r) {
             if (r >= 0 && r < configs_.size()) openSmtpFormTab(&configs_[r]);
@@ -56,17 +58,23 @@ void SmtpConfigPanel::refresh() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(s.name));
-        table_->setItem(r, 1, new QTableWidgetItem(s.host));
-        table_->setItem(r, 2, new QTableWidgetItem(QString::number(s.port)));
-        table_->setItem(r, 3, new QTableWidgetItem(s.encryption));
-        table_->setItem(r, 4, new QTableWidgetItem(s.fromEmail));
-        table_->setItem(r, 5, new QTableWidgetItem(s.isDefault ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 1, new QTableWidgetItem(s.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(s.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(s.host));
+        table_->setItem(r, 4, new QTableWidgetItem(QString::number(s.port)));
+        table_->setItem(r, 5, new QTableWidgetItem(s.encryption));
+        table_->setItem(r, 6, new QTableWidgetItem(s.fromEmail));
+        table_->setItem(r, 7, new QTableWidgetItem(s.isDefault ? u"Ya"_s : u"Tidak"_s));
     }
     fitTableColumnsToContent(table_);
 }
 
 void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString tabKey = isEdit ? u"smtp:edit:%1"_s.arg(existing->id) : u"smtp:new"_s;
     const QString tabTitle = isEdit ? u"Edit SMTP: %1"_s.arg(existing->name) : u"Tambah Profil SMTP"_s;
 
@@ -107,7 +115,7 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
     const QString existId = isEdit ? existing->id : QString();
     QPointer<SmtpConfigPanel> self(this);
     connect(f.submitButton, &QPushButton::clicked, formHost,
-            [self, formHost, existId, tabKey, corpId = corpId_, branchId = branchId_, nameE, hostE, portS, encC,
+            [self, formHost, existId, tabKey, corpId = targetCorpId, branchId = targetBranchId, nameE, hostE, portS, encC,
              userE, passE, fromNameE, fromEmailE, replyToE, defSwitch, mode = mode_]() {
                 if (hostE->text().trimmed().isEmpty() || fromEmailE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Host SMTP dan Email Pengirim wajib diisi."_s, mode,

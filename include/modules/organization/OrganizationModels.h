@@ -18,6 +18,7 @@ struct CorporationRecord {
 struct BranchRecord {
     QString id;
     QString corporationId;
+    QString corporationName;
     QString code;
     QString name;
     QString address;
@@ -31,6 +32,8 @@ struct DepartmentRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString code;
     QString name;
     QString description;
@@ -41,6 +44,8 @@ struct DivisionRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString departmentId;
     QString departmentName;
     QString code;
@@ -53,6 +58,8 @@ struct JobTitleRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString divisionId;
     QString divisionName;
     QString code;

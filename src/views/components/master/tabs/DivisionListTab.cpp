@@ -19,7 +19,8 @@ namespace salaryreport::views::master {
 DivisionListTab::DivisionListTab(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Divisi"_s, u"Departemen"_s, u"Deskripsi"_s}, 3, [this]() { refreshData(); },
+        this, {u"Kode"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Divisi"_s, u"Departemen"_s, u"Deskripsi"_s}, 5,
+        [this]() { refreshData(); },
         [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -57,15 +58,21 @@ void DivisionListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(v.code));
-        table_->setItem(r, 1, new QTableWidgetItem(v.name));
-        table_->setItem(r, 2, new QTableWidgetItem(v.departmentName));
-        table_->setItem(r, 3, new QTableWidgetItem(v.description));
+        table_->setItem(r, 1, new QTableWidgetItem(v.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(v.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(v.name));
+        table_->setItem(r, 4, new QTableWidgetItem(v.departmentName));
+        table_->setItem(r, 5, new QTableWidgetItem(v.description));
     }
     fitTableColumnsToContent(table_);
 }
 
 void DivisionListTab::openForm(const modules::organization::DivisionRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"div:edit:%1"_s.arg(existing->id) : u"div:new"_s;
     const QString title = isEdit ? u"Edit Divisi: %1"_s.arg(existing->code) : u"Tambah Divisi"_s;
     auto* host = new QWidget();
@@ -73,7 +80,7 @@ void DivisionListTab::openForm(const modules::organization::DivisionRecord* exis
 
     auto* deptSuggest = new RelationSuggestInput(u"Cari & pilih departemen..."_s, f.body);
     QVector<SuggestOption> deptOpts;
-    for (const auto& d : modules::organization::OrganizationRepository().listDepartments(corpId_, branchId_)) {
+    for (const auto& d : modules::organization::OrganizationRepository().listDepartments(targetCorpId, targetBranchId)) {
         deptOpts.append({d.id, u"%1 — %2"_s.arg(d.code, d.name), d.code});
     }
     deptSuggest->setOptions(deptOpts);
@@ -90,7 +97,7 @@ void DivisionListTab::openForm(const modules::organization::DivisionRecord* exis
     const QString id = isEdit ? existing->id : QString();
     QPointer<DivisionListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, deptSuggest, codeE, nameE, descE,
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, deptSuggest, codeE, nameE, descE,
              mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Divisi wajib diisi."_s, mode, host);

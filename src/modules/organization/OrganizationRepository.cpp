@@ -47,22 +47,27 @@ database::DbResult OrganizationRepository::deleteCorporation(const QString& id) 
 
 QVector<BranchRecord> OrganizationRepository::listBranches(const QString& corpId) const {
     QVector<BranchRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, code, name, COALESCE(address,''), COALESCE(phone,''), COALESCE(email,''), "
-        "is_head_office, is_active FROM branches WHERE corporation_id=? ORDER BY is_head_office DESC, code ASC;"_s,
-        {corpId}, [&](sqlite3_stmt* s) {
-            BranchRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.code = DatabaseManager::colText(s, 2);
-            r.name = DatabaseManager::colText(s, 3);
-            r.address = DatabaseManager::colText(s, 4);
-            r.phone = DatabaseManager::colText(s, 5);
-            r.email = DatabaseManager::colText(s, 6);
-            r.isHeadOffice = DatabaseManager::colInt(s, 7) == 1;
-            r.isActive = DatabaseManager::colInt(s, 8) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT b.id, b.corporation_id, COALESCE(c.name,''), b.code, b.name, COALESCE(b.address,''), "
+        "COALESCE(b.phone,''), COALESCE(b.email,''), b.is_head_office, b.is_active "
+        "FROM branches b LEFT JOIN corporations c ON c.id = b.corporation_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"b"_s, corpId, QString());
+    sql += u" ORDER BY c.name ASC, b.is_head_office DESC, b.code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        BranchRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.corporationName = DatabaseManager::colText(s, 2);
+        r.code = DatabaseManager::colText(s, 3);
+        r.name = DatabaseManager::colText(s, 4);
+        r.address = DatabaseManager::colText(s, 5);
+        r.phone = DatabaseManager::colText(s, 6);
+        r.email = DatabaseManager::colText(s, 7);
+        r.isHeadOffice = DatabaseManager::colInt(s, 8) == 1;
+        r.isActive = DatabaseManager::colInt(s, 9) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 
@@ -85,20 +90,28 @@ database::DbResult OrganizationRepository::deleteBranch(const QString& id) {
 
 QVector<DepartmentRecord> OrganizationRepository::listDepartments(const QString& corpId, const QString& branchId) const {
     QVector<DepartmentRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT id, corporation_id, branch_id, code, name, COALESCE(description,''), is_active "
-        "FROM accounts_departments WHERE corporation_id=? AND branch_id=? ORDER BY code ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            DepartmentRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.code = DatabaseManager::colText(s, 3);
-            r.name = DatabaseManager::colText(s, 4);
-            r.description = DatabaseManager::colText(s, 5);
-            r.isActive = DatabaseManager::colInt(s, 6) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT d.id, d.corporation_id, d.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "d.code, d.name, COALESCE(d.description,''), d.is_active "
+        "FROM accounts_departments d "
+        "LEFT JOIN corporations c ON c.id = d.corporation_id "
+        "LEFT JOIN branches b ON b.id = d.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"d"_s, corpId, branchId);
+    sql += u" ORDER BY d.code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        DepartmentRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.code = DatabaseManager::colText(s, 5);
+        r.name = DatabaseManager::colText(s, 6);
+        r.description = DatabaseManager::colText(s, 7);
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 
@@ -119,24 +132,31 @@ database::DbResult OrganizationRepository::deleteDepartment(const QString& id) {
 
 QVector<DivisionRecord> OrganizationRepository::listDivisions(const QString& corpId, const QString& branchId) const {
     QVector<DivisionRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT v.id, v.corporation_id, v.branch_id, COALESCE(v.department_id,''), COALESCE(d.name,''), "
-        "v.code, v.name, COALESCE(v.description,''), v.is_active "
-        "FROM accounts_divisions v LEFT JOIN accounts_departments d ON d.id = v.department_id "
-        "WHERE v.corporation_id=? AND v.branch_id=? ORDER BY v.code ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            DivisionRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.departmentId = DatabaseManager::colText(s, 3);
-            r.departmentName = DatabaseManager::colText(s, 4);
-            r.code = DatabaseManager::colText(s, 5);
-            r.name = DatabaseManager::colText(s, 6);
-            r.description = DatabaseManager::colText(s, 7);
-            r.isActive = DatabaseManager::colInt(s, 8) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT v.id, v.corporation_id, v.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "COALESCE(v.department_id,''), COALESCE(d.name,''), v.code, v.name, COALESCE(v.description,''), v.is_active "
+        "FROM accounts_divisions v "
+        "LEFT JOIN corporations c ON c.id = v.corporation_id "
+        "LEFT JOIN branches b ON b.id = v.branch_id "
+        "LEFT JOIN accounts_departments d ON d.id = v.department_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"v"_s, corpId, branchId);
+    sql += u" ORDER BY v.code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        DivisionRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.departmentId = DatabaseManager::colText(s, 5);
+        r.departmentName = DatabaseManager::colText(s, 6);
+        r.code = DatabaseManager::colText(s, 7);
+        r.name = DatabaseManager::colText(s, 8);
+        r.description = DatabaseManager::colText(s, 9);
+        r.isActive = DatabaseManager::colInt(s, 10) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 
@@ -157,25 +177,33 @@ database::DbResult OrganizationRepository::deleteDivision(const QString& id) {
 
 QVector<JobTitleRecord> OrganizationRepository::listJobTitles(const QString& corpId, const QString& branchId) const {
     QVector<JobTitleRecord> rows;
-    DatabaseManager::instance().query(
-        u"SELECT j.id, j.corporation_id, j.branch_id, COALESCE(j.division_id,''), COALESCE(v.name,''), "
-        "j.code, j.name, COALESCE(j.level,''), COALESCE(j.description,''), j.is_active "
-        "FROM accounts_job_titles j LEFT JOIN accounts_divisions v ON v.id = j.division_id "
-        "WHERE j.corporation_id=? AND j.branch_id=? ORDER BY j.code ASC;"_s,
-        {corpId, branchId}, [&](sqlite3_stmt* s) {
-            JobTitleRecord r;
-            r.id = DatabaseManager::colText(s, 0);
-            r.corporationId = DatabaseManager::colText(s, 1);
-            r.branchId = DatabaseManager::colText(s, 2);
-            r.divisionId = DatabaseManager::colText(s, 3);
-            r.divisionName = DatabaseManager::colText(s, 4);
-            r.code = DatabaseManager::colText(s, 5);
-            r.name = DatabaseManager::colText(s, 6);
-            r.level = DatabaseManager::colText(s, 7);
-            r.description = DatabaseManager::colText(s, 8);
-            r.isActive = DatabaseManager::colInt(s, 9) == 1;
-            rows.append(r);
-        });
+    QString sql =
+        u"SELECT j.id, j.corporation_id, j.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "COALESCE(j.division_id,''), COALESCE(v.name,''), j.code, j.name, COALESCE(j.level,''), "
+        "COALESCE(j.description,''), j.is_active "
+        "FROM accounts_job_titles j "
+        "LEFT JOIN corporations c ON c.id = j.corporation_id "
+        "LEFT JOIN branches b ON b.id = j.branch_id "
+        "LEFT JOIN accounts_divisions v ON v.id = j.division_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"j"_s, corpId, branchId);
+    sql += u" ORDER BY j.code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        JobTitleRecord r;
+        r.id = DatabaseManager::colText(s, 0);
+        r.corporationId = DatabaseManager::colText(s, 1);
+        r.branchId = DatabaseManager::colText(s, 2);
+        r.corporationName = DatabaseManager::colText(s, 3);
+        r.branchName = DatabaseManager::colText(s, 4);
+        r.divisionId = DatabaseManager::colText(s, 5);
+        r.divisionName = DatabaseManager::colText(s, 6);
+        r.code = DatabaseManager::colText(s, 7);
+        r.name = DatabaseManager::colText(s, 8);
+        r.level = DatabaseManager::colText(s, 9);
+        r.description = DatabaseManager::colText(s, 10);
+        r.isActive = DatabaseManager::colInt(s, 11) == 1;
+        rows.append(r);
+    });
     return rows;
 }
 

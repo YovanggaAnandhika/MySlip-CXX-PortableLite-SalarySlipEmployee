@@ -7,6 +7,7 @@
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryCsvParser.h"
 #include "modules/salary/SalaryRepository.h"
+#include "modules/smtp/SmtpConfigRepository.h"
 #include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 
@@ -263,6 +264,47 @@ private slots:
         navBtns[1]->click(); // Previous
         QCOMPARE(pg.currentPage(), 1);
         QCOMPARE(pg.offset(), 0);
+    }
+
+    void testAllScopeQueriesAndAppSettingsColumns() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString dbPath = tmp.filePath(u"test_all_scope.db"_s);
+
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(dbPath, u"ScopeSecret123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        bool hasCorpCol = false;
+        bool hasBranchCol = false;
+        db.query(u"PRAGMA table_info(app_settings);"_s, {}, [&](sqlite3_stmt* s) {
+            const QString col = database::DatabaseManager::colText(s, 1);
+            if (col == u"corporation_id"_s) hasCorpCol = true;
+            if (col == u"branch_id"_s) hasBranchCol = true;
+        });
+        QVERIFY(hasCorpCol);
+        QVERIFY(hasBranchCol);
+
+        const auto allBranches = modules::organization::OrganizationRepository().listBranches(QString());
+        QVERIFY(!allBranches.isEmpty());
+        QVERIFY(!allBranches.first().corporationName.isEmpty());
+
+        const auto allAccounts = modules::auth::AuthRepository().listAccounts(QString(), QString());
+        QCOMPARE(allAccounts.size(), 41);
+        QVERIFY(!allAccounts.first().corporationName.isEmpty());
+        QVERIFY(!allAccounts.first().branchName.isEmpty());
+
+        const auto allBatches = modules::salary::SalaryRepository().listBatches(QString(), QString());
+        QCOMPARE(allBatches.size(), 2);
+        QVERIFY(!allBatches.first().corporationName.isEmpty());
+        QVERIFY(!allBatches.first().branchName.isEmpty());
+
+        const auto allSmtp = modules::smtp::SmtpConfigRepository().listConfigs(QString(), QString());
+        QVERIFY(!allSmtp.isEmpty());
+        QVERIFY(!allSmtp.first().corporationName.isEmpty());
+
+        db.close();
     }
 };
 

@@ -40,6 +40,19 @@ public:
     static int colInt(sqlite3_stmt* stmt, int col);
     static double colDouble(sqlite3_stmt* stmt, int col);
 
+    static void appendTenantFilter(QString& sql, QVector<QVariant>& params, const QString& alias,
+                                   const QString& corpId, const QString& branchId) {
+        const QString prefix = alias.isEmpty() ? QString() : (alias + QLatin1Char('.'));
+        if (!corpId.trimmed().isEmpty()) {
+            sql += QStringLiteral(" AND %1corporation_id = ?").arg(prefix);
+            params.append(corpId.trimmed());
+        }
+        if (!branchId.trimmed().isEmpty()) {
+            sql += QStringLiteral(" AND %1branch_id = ?").arg(prefix);
+            params.append(branchId.trimmed());
+        }
+    }
+
     void recordTxBytes(quint64 bytes) { txBytes_.fetch_add(bytes, std::memory_order_relaxed); }
     void recordRxBytes(quint64 bytes) { rxBytes_.fetch_add(bytes, std::memory_order_relaxed); }
     quint64 txBytes() const { return txBytes_.load(std::memory_order_relaxed); }

@@ -19,7 +19,8 @@ namespace salaryreport::views::master {
 JobTitleListTab::JobTitleListTab(const QString& corpId, const QString& branchId, ThemeMode mode, QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Jabatan"_s, u"Level"_s, u"Divisi"_s}, 1, [this]() { refreshData(); },
+        this, {u"Kode"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Jabatan"_s, u"Level"_s, u"Divisi"_s}, 3,
+        [this]() { refreshData(); },
         [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -57,15 +58,21 @@ void JobTitleListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(j.code));
-        table_->setItem(r, 1, new QTableWidgetItem(j.name));
-        table_->setItem(r, 2, new QTableWidgetItem(j.level));
-        table_->setItem(r, 3, new QTableWidgetItem(j.divisionName));
+        table_->setItem(r, 1, new QTableWidgetItem(j.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(j.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(j.name));
+        table_->setItem(r, 4, new QTableWidgetItem(j.level));
+        table_->setItem(r, 5, new QTableWidgetItem(j.divisionName));
     }
     fitTableColumnsToContent(table_);
 }
 
 void JobTitleListTab::openForm(const modules::organization::JobTitleRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"job:edit:%1"_s.arg(existing->id) : u"job:new"_s;
     const QString title = isEdit ? u"Edit Jabatan: %1"_s.arg(existing->code) : u"Tambah Jabatan"_s;
     auto* host = new QWidget();
@@ -73,7 +80,7 @@ void JobTitleListTab::openForm(const modules::organization::JobTitleRecord* exis
 
     auto* divSuggest = new RelationSuggestInput(u"Cari & pilih divisi..."_s, f.body);
     QVector<SuggestOption> divOpts;
-    for (const auto& v : modules::organization::OrganizationRepository().listDivisions(corpId_, branchId_)) {
+    for (const auto& v : modules::organization::OrganizationRepository().listDivisions(targetCorpId, targetBranchId)) {
         divOpts.append({v.id, u"%1 — %2"_s.arg(v.code, v.name), v.code});
     }
     divSuggest->setOptions(divOpts);
@@ -90,7 +97,7 @@ void JobTitleListTab::openForm(const modules::organization::JobTitleRecord* exis
     const QString id = isEdit ? existing->id : QString();
     QPointer<JobTitleListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, divSuggest, codeE, nameE, lvlE,
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, divSuggest, codeE, nameE, lvlE,
              mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Jabatan wajib diisi."_s, mode, host);

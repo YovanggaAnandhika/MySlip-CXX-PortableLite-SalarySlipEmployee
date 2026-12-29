@@ -78,9 +78,10 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
     bar->addWidget(refreshBtn);
     root->addWidget(headerBar);
 
-    table_ = createCleanTable({u"ID"_s, u"Nama Karyawan"_s, u"Divisi"_s, u"Email"_s, u"Tgl Lahir"_s,
-                               u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s, u"Aksi"_s},
-                              1, this);
+    table_ = createCleanTable({u"ID"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Karyawan"_s, u"Divisi"_s, u"Email"_s,
+                               u"Tgl Lahir"_s, u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s,
+                               u"Aksi"_s},
+                              3, this);
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         const int idx = (pagination_ ? pagination_->offset() : 0) + row;
         if (idx < 0 || idx >= items_.size()) return;
@@ -141,15 +142,17 @@ void SalaryBatchDetailTab::renderCurrentPage() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(it.employeeCode));
-        table_->setItem(r, 1, new QTableWidgetItem(it.employeeName));
-        table_->setItem(r, 2, new QTableWidgetItem(it.divisionName));
-        table_->setItem(r, 3, new QTableWidgetItem(it.employeeEmail));
-        table_->setItem(r, 4, new QTableWidgetItem(it.birthDate));
-        table_->setItem(r, 5, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.grossTotal)));
-        table_->setItem(r, 6, new QTableWidgetItem(
+        table_->setItem(r, 1, new QTableWidgetItem(it.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(it.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(it.employeeName));
+        table_->setItem(r, 4, new QTableWidgetItem(it.divisionName));
+        table_->setItem(r, 5, new QTableWidgetItem(it.employeeEmail));
+        table_->setItem(r, 6, new QTableWidgetItem(it.birthDate));
+        table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.grossTotal)));
+        table_->setItem(r, 8, new QTableWidgetItem(
                                   modules::salary::PdfSlipGenerator::formatCurrencyId(it.deductionTotal + it.taxTotal)));
-        table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.takeHomePay)));
-        table_->setItem(r, 8, new QTableWidgetItem(it.emailStatus));
+        table_->setItem(r, 9, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(it.takeHomePay)));
+        table_->setItem(r, 10, new QTableWidgetItem(it.emailStatus));
 
         auto* actWidget = new QWidget(table_);
         auto* actLayout = new QHBoxLayout(actWidget);
@@ -170,7 +173,7 @@ void SalaryBatchDetailTab::renderCurrentPage() {
         actLayout->addWidget(prevBtn);
         actLayout->addWidget(pdfBtn);
         actLayout->addWidget(sendBtn);
-        table_->setCellWidget(r, 9, actWidget);
+        table_->setCellWidget(r, 11, actWidget);
     }
     fitTableColumnsToContent(table_);
 }

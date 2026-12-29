@@ -8,6 +8,8 @@ struct SalaryComponentRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString code;
     QString name;
     QString category; // EARNING, DEDUCTION, ATTENDANCE
@@ -20,6 +22,8 @@ struct TaxConfigRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString code;
     QString name;
     QString taxType; // PERCENTAGE, FIXED, PROGRESSIVE
@@ -33,6 +37,8 @@ struct CsvColumnMappingRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString profileName{QStringLiteral("Default")};
     QString excelColumnHeader;
     QString targetType; // IDENTITY, COMPONENT, TAX, SUMMARY

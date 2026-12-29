@@ -22,7 +22,8 @@ SalaryComponentListTab::SalaryComponentListTab(const QString& corpId, const QStr
                                                QWidget* parent)
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
-        this, {u"Kode"_s, u"Nama Komponen"_s, u"Kategori"_s, u"Kena Pajak?"_s, u"Urutan"_s}, 1,
+        this, {u"Kode"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Komponen"_s, u"Kategori"_s, u"Kena Pajak?"_s, u"Urutan"_s},
+        3,
         [this]() { refreshData(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -60,16 +61,22 @@ void SalaryComponentListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(c.code));
-        table_->setItem(r, 1, new QTableWidgetItem(c.name));
-        table_->setItem(r, 2, new QTableWidgetItem(c.category));
-        table_->setItem(r, 3, new QTableWidgetItem(c.isTaxable ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 4, new QTableWidgetItem(QString::number(c.sortOrder)));
+        table_->setItem(r, 1, new QTableWidgetItem(c.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(c.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(c.name));
+        table_->setItem(r, 4, new QTableWidgetItem(c.category));
+        table_->setItem(r, 5, new QTableWidgetItem(c.isTaxable ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 6, new QTableWidgetItem(QString::number(c.sortOrder)));
     }
     fitTableColumnsToContent(table_);
 }
 
 void SalaryComponentListTab::openForm(const modules::master::SalaryComponentRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"comp:edit:%1"_s.arg(existing->id) : u"comp:new"_s;
     const QString title = isEdit ? u"Edit Komponen: %1"_s.arg(existing->code) : u"Tambah Komponen Gaji"_s;
     auto* host = new QWidget();
@@ -94,7 +101,7 @@ void SalaryComponentListTab::openForm(const modules::master::SalaryComponentReco
     const QString id = isEdit ? existing->id : QString();
     QPointer<SalaryComponentListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, codeE, nameE, catC, sortS, taxSwitch,
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, codeE, nameE, catC, sortS, taxSwitch,
              mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode dan Nama Komponen wajib diisi."_s, mode, host);

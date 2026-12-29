@@ -22,7 +22,9 @@ CsvMappingListTab::CsvMappingListTab(const QString& corpId, const QString& branc
     : ISubTabPage(parent), corpId_(corpId), branchId_(branchId), mode_(mode) {
     table_ = createSubTabTable(
         this,
-        {u"Profil"_s, u"Header Kolom Excel/CSV"_s, u"Target Tipe"_s, u"Target Key"_s, u"Wajib?"_s, u"Aktif?"_s}, 1,
+        {u"Profil"_s, u"Perusahaan"_s, u"Cabang"_s, u"Header Kolom Excel/CSV"_s, u"Target Tipe"_s, u"Target Key"_s,
+         u"Wajib?"_s, u"Aktif?"_s},
+        3,
         [this]() { refreshData(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -60,17 +62,23 @@ void CsvMappingListTab::refreshData() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(m.profileName));
-        table_->setItem(r, 1, new QTableWidgetItem(m.excelColumnHeader));
-        table_->setItem(r, 2, new QTableWidgetItem(m.targetType));
-        table_->setItem(r, 3, new QTableWidgetItem(m.targetKey));
-        table_->setItem(r, 4, new QTableWidgetItem(m.isRequired ? u"Ya"_s : u"Tidak"_s));
-        table_->setItem(r, 5, new QTableWidgetItem(m.isActive ? u"Aktif"_s : u"Nonaktif"_s));
+        table_->setItem(r, 1, new QTableWidgetItem(m.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(m.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(m.excelColumnHeader));
+        table_->setItem(r, 4, new QTableWidgetItem(m.targetType));
+        table_->setItem(r, 5, new QTableWidgetItem(m.targetKey));
+        table_->setItem(r, 6, new QTableWidgetItem(m.isRequired ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 7, new QTableWidgetItem(m.isActive ? u"Aktif"_s : u"Nonaktif"_s));
     }
     fitTableColumnsToContent(table_);
 }
 
 void CsvMappingListTab::openForm(const modules::master::CsvColumnMappingRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"map:edit:%1"_s.arg(existing->id) : u"map:new"_s;
     const QString title =
         isEdit ? u"Edit Kolom: %1"_s.arg(existing->excelColumnHeader) : u"Tambah Mapping Kolom Excel"_s;
@@ -84,7 +92,7 @@ void CsvMappingListTab::openForm(const modules::master::CsvColumnMappingRecord* 
     if (isEdit) typeC->setCurrentText(existing->targetType);
 
     auto* keySuggest = new RelationSuggestInput(u"Cari kode komponen / pajak / field..."_s, f.body);
-    auto populateTargetSuggestions = [keySuggest, corpId = corpId_, branchId = branchId_](const QString& type) {
+    auto populateTargetSuggestions = [keySuggest, corpId = targetCorpId, branchId = targetBranchId](const QString& type) {
         QVector<SuggestOption> opts;
         modules::master::MasterConfigRepository repo;
         if (type == u"COMPONENT"_s) {
@@ -128,7 +136,7 @@ void CsvMappingListTab::openForm(const modules::master::CsvColumnMappingRecord* 
     const QString id = isEdit ? existing->id : QString();
     QPointer<CsvMappingListTab> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, corpId = corpId_, branchId = branchId_, profE, hdrE, typeC, keySuggest, reqSwitch,
+            [self, host, id, key, corpId = targetCorpId, branchId = targetBranchId, profE, hdrE, typeC, keySuggest, reqSwitch,
              actSwitch, mode = mode_]() {
                 const QString targetKeyVal =
                     keySuggest->selectedId().isEmpty() ? keySuggest->selectedLabel() : keySuggest->selectedId();

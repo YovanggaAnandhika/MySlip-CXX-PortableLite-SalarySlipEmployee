@@ -62,14 +62,14 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     bar->addWidget(importBtn);
     root->addWidget(headerBar);
 
-    table_ = createCleanTable({u"No. Batch"_s, u"Periode Bulan"_s, u"File Sumber"_s, u"Karyawan"_s,
-                               u"Total Bruto"_s, u"Total PPN"_s, u"Total Take Home"_s, u"Status"_s},
-                              2, this);
+    table_ = createCleanTable({u"No. Batch"_s, u"Perusahaan"_s, u"Cabang"_s, u"Periode Bulan"_s, u"File Sumber"_s,
+                               u"Karyawan"_s, u"Total Bruto"_s, u"Total PPN"_s, u"Total Take Home"_s, u"Status"_s},
+                              4, this);
 
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         if (row < 0) return;
         const QString batchId = table_->item(row, 0)->data(Qt::UserRole).toString();
-        const QString label = table_->item(row, 1)->text();
+        const QString label = table_->item(row, 3)->text();
         if (!batchId.isEmpty()) emit openBatchRequested(batchId, label);
     });
 
@@ -80,7 +80,7 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
              [this](int row) {
                  if (row < 0) return;
                  const QString batchId = table_->item(row, 0)->data(Qt::UserRole).toString();
-                 const QString label = table_->item(row, 1)->text();
+                 const QString label = table_->item(row, 3)->text();
                  if (FramelessModalDialog::confirm(u"Hapus Batch Gaji"_s,
                                                    u"Hapus batch %1 (%2) beserta seluruh itemnya?"_s.arg(
                                                        table_->item(row, 0)->text(), label),
@@ -95,7 +95,7 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
              [this](int row) {
                  if (row < 0) return;
                  const QString batchId = table_->item(row, 0)->data(Qt::UserRole).toString();
-                 const QString label = table_->item(row, 1)->text();
+                 const QString label = table_->item(row, 3)->text();
                  if (!batchId.isEmpty()) emit openBatchRequested(batchId, label);
              }});
 
@@ -127,23 +127,29 @@ void SalaryBatchListPanel::refresh() {
         auto* it0 = new QTableWidgetItem(b.batchNumber);
         it0->setData(Qt::UserRole, b.id);
         table_->setItem(r, 0, it0);
-        table_->setItem(r, 1, new QTableWidgetItem(b.periodLabel));
-        table_->setItem(r, 2, new QTableWidgetItem(b.sourceFilename));
-        table_->setItem(r, 3, new QTableWidgetItem(QString::number(b.totalEmployees)));
-        table_->setItem(r, 4, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalGross)));
-        table_->setItem(r, 5, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalPpn)));
-        table_->setItem(r, 6, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalTakeHome)));
-        table_->setItem(r, 7, new QTableWidgetItem(b.status));
+        table_->setItem(r, 1, new QTableWidgetItem(b.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(b.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(b.periodLabel));
+        table_->setItem(r, 4, new QTableWidgetItem(b.sourceFilename));
+        table_->setItem(r, 5, new QTableWidgetItem(QString::number(b.totalEmployees)));
+        table_->setItem(r, 6, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalGross)));
+        table_->setItem(r, 7, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalPpn)));
+        table_->setItem(r, 8, new QTableWidgetItem(modules::salary::PdfSlipGenerator::formatCurrencyId(b.totalTakeHome)));
+        table_->setItem(r, 9, new QTableWidgetItem(b.status));
     }
     fitTableColumnsToContent(table_);
 }
 
 void SalaryBatchListPanel::onImportCsv() {
+    QString targetCorpId;
+    QString targetBranchId;
+    if (!ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString path = QFileDialog::getOpenFileName(this, u"Pilih File CSV Gaji Karyawan"_s, QString(),
                                                       u"CSV Files (*.csv *.txt);;All Files (*)"_s);
     if (path.isEmpty()) return;
 
-    CsvImportPreviewDialog dlg(corpId_, branchId_, path, mode_, this);
+    CsvImportPreviewDialog dlg(targetCorpId, targetBranchId, path, mode_, this);
     if (dlg.exec() != QDialog::Accepted) return;
 
     auto items = dlg.parsedItems();
@@ -153,8 +159,8 @@ void SalaryBatchListPanel::onImportCsv() {
     }
 
     modules::salary::InvoiceSalaryRecord batch;
-    batch.corporationId = corpId_;
-    batch.branchId = branchId_;
+    batch.corporationId = targetCorpId;
+    batch.branchId = targetBranchId;
     batch.periodMonth = dlg.selectedMonth();
     batch.periodYear = dlg.selectedYear();
     batch.periodLabel =

@@ -8,6 +8,8 @@ struct SmtpConfigRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString name;
     QString host;
     int port{587};

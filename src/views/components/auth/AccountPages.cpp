@@ -30,8 +30,9 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
     table_ = createStandardListScaffold(
         this, u"Karyawan & Akun"_s,
         u"Data karyawan, email slip, tanggal lahir & role"_s,
-        {u"ID Karyawan"_s, u"Nama Lengkap"_s, u"Email Slip Gaji"_s, u"Tgl Lahir"_s, u"Divisi"_s, u"Jabatan"_s, u"Role"_s},
-        1, u"Tambah Karyawan Baru"_s, [this]() { refresh(); }, [this]() { openForm(nullptr); },
+        {u"ID Karyawan"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Lengkap"_s, u"Email Slip Gaji"_s, u"Tgl Lahir"_s,
+         u"Divisi"_s, u"Jabatan"_s, u"Role"_s},
+        3, u"Tambah Karyawan Baru"_s, [this]() { refresh(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
         },
@@ -63,18 +64,24 @@ void AccountListPage::refresh() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(a.employeeCode));
-        table_->setItem(r, 1, new QTableWidgetItem(a.fullName));
-        table_->setItem(r, 2, new QTableWidgetItem(a.email));
-        table_->setItem(r, 3, new QTableWidgetItem(a.birthDate));
-        table_->setItem(r, 4, new QTableWidgetItem(a.divisionName));
-        table_->setItem(r, 5, new QTableWidgetItem(a.jobTitleName));
-        table_->setItem(r, 6, new QTableWidgetItem(a.roleNames.join(u", "_s)));
+        table_->setItem(r, 1, new QTableWidgetItem(a.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(a.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(a.fullName));
+        table_->setItem(r, 4, new QTableWidgetItem(a.email));
+        table_->setItem(r, 5, new QTableWidgetItem(a.birthDate));
+        table_->setItem(r, 6, new QTableWidgetItem(a.divisionName));
+        table_->setItem(r, 7, new QTableWidgetItem(a.jobTitleName));
+        table_->setItem(r, 8, new QTableWidgetItem(a.roleNames.join(u", "_s)));
     }
     fitTableColumnsToContent(table_);
 }
 
 void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"account:edit:%1"_s.arg(existing->id) : u"account:new"_s;
     const QString title = isEdit ? u"Edit Karyawan: %1"_s.arg(existing->employeeCode) : u"Tambah Karyawan Baru"_s;
     auto* host = new QWidget();
@@ -95,7 +102,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     modules::organization::OrganizationRepository orgRepo;
     auto* deptSuggest = new RelationSuggestInput(u"Cari & pilih departemen..."_s, f.body);
     QVector<SuggestOption> deptOpts;
-    for (const auto& d : orgRepo.listDepartments(corpId_, branchId_)) {
+    for (const auto& d : orgRepo.listDepartments(targetCorpId, targetBranchId)) {
         deptOpts.append({d.id, u"%1 — %2"_s.arg(d.code, d.name), d.code});
     }
     deptSuggest->setOptions(deptOpts);
@@ -103,7 +110,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
 
     auto* divSuggest = new RelationSuggestInput(u"Cari & pilih divisi..."_s, f.body);
     QVector<SuggestOption> divOpts;
-    for (const auto& v : orgRepo.listDivisions(corpId_, branchId_)) {
+    for (const auto& v : orgRepo.listDivisions(targetCorpId, targetBranchId)) {
         divOpts.append({v.id, u"%1 — %2"_s.arg(v.code, v.name), v.code});
     }
     divSuggest->setOptions(divOpts);
@@ -111,7 +118,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
 
     auto* jobSuggest = new RelationSuggestInput(u"Cari & pilih jabatan..."_s, f.body);
     QVector<SuggestOption> jobOpts;
-    for (const auto& j : orgRepo.listJobTitles(corpId_, branchId_)) {
+    for (const auto& j : orgRepo.listJobTitles(targetCorpId, targetBranchId)) {
         jobOpts.append({j.id, u"%1 — %2"_s.arg(j.code, j.name), j.code});
     }
     jobSuggest->setOptions(jobOpts);
@@ -120,7 +127,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     auto* roleSuggest = new RelationSuggestInput(u"Cari & pilih role..."_s, f.body);
     QVector<SuggestOption> roleOpts;
     const QStringList existRoles = isEdit ? modules::auth::AuthRepository().getAccountRoleIds(existing->id) : QStringList{};
-    for (const auto& r : modules::auth::AuthRepository().listRoles(corpId_, branchId_)) {
+    for (const auto& r : modules::auth::AuthRepository().listRoles(targetCorpId, targetBranchId)) {
         roleOpts.append({r.id, u"%1 — %2"_s.arg(r.code, r.name), r.code});
     }
     roleSuggest->setOptions(roleOpts);
@@ -144,7 +151,7 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
     const QString id = isEdit ? existing->id : QString();
     QPointer<AccountListPage> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, isEdit, corpId = corpId_, branchId = branchId_, empCodeE, userE, nameE, emailE,
+            [self, host, id, key, isEdit, corpId = targetCorpId, branchId = targetBranchId, empCodeE, userE, nameE, emailE,
              birthE, passE, deptSuggest, divSuggest, jobSuggest, roleSuggest, activeSwitch, mode = mode_]() {
                 if (empCodeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"ID Karyawan dan Nama Lengkap wajib diisi."_s, mode,
@@ -197,7 +204,7 @@ RoleListPage::RoleListPage(const QString& corpId, const QString& branchId, Theme
     table_ = createStandardListScaffold(
         this, u"Role & Daftar Permission"_s,
         u"Role hak akses & daftar permission"_s,
-        {u"Kode Role"_s, u"Nama Role"_s, u"Deskripsi"_s, u"System?"_s}, 2, u"Tambah Role Baru"_s,
+        {u"Kode Role"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Role"_s, u"Deskripsi"_s, u"System?"_s}, 4, u"Tambah Role Baru"_s,
         [this]() { refresh(); }, [this]() { openForm(nullptr); },
         [this](int r) {
             if (r >= 0 && r < items_.size()) openForm(&items_[r]);
@@ -221,15 +228,21 @@ void RoleListPage::refresh() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(ro.code));
-        table_->setItem(r, 1, new QTableWidgetItem(ro.name));
-        table_->setItem(r, 2, new QTableWidgetItem(ro.description));
-        table_->setItem(r, 3, new QTableWidgetItem(ro.isSystem ? u"Ya"_s : u"Tidak"_s));
+        table_->setItem(r, 1, new QTableWidgetItem(ro.corporationName));
+        table_->setItem(r, 2, new QTableWidgetItem(ro.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(ro.name));
+        table_->setItem(r, 4, new QTableWidgetItem(ro.description));
+        table_->setItem(r, 5, new QTableWidgetItem(ro.isSystem ? u"Ya"_s : u"Tidak"_s));
     }
     fitTableColumnsToContent(table_);
 }
 
 void RoleListPage::openForm(const modules::auth::RoleRecord* existing) {
     const bool isEdit = (existing != nullptr);
+    QString targetCorpId = isEdit ? existing->corporationId : QString();
+    QString targetBranchId = isEdit ? existing->branchId : QString();
+    if (!isEdit && !ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
+
     const QString key = isEdit ? u"role:edit:%1"_s.arg(existing->id) : u"role:new"_s;
     const QString title = isEdit ? u"Edit Role: %1"_s.arg(existing->code) : u"Tambah Role Baru"_s;
     auto* host = new QWidget();
@@ -248,7 +261,7 @@ void RoleListPage::openForm(const modules::auth::RoleRecord* existing) {
     f.bodyLayout->addWidget(permTitle);
 
     modules::auth::AuthRepository repo;
-    const auto allPerms = repo.listPermissions(corpId_, branchId_);
+    const auto allPerms = repo.listPermissions(targetCorpId, targetBranchId);
     const QSet<QString> checkedIds = isEdit ? repo.getRolePermissionIds(existing->id) : QSet<QString>{};
     QVector<ToggleSwitch*> permSwitches;
     for (const auto& p : allPerms) {
@@ -271,7 +284,7 @@ void RoleListPage::openForm(const modules::auth::RoleRecord* existing) {
     const bool sysFlag = isEdit ? existing->isSystem : false;
     QPointer<RoleListPage> self(this);
     connect(f.submitButton, &QPushButton::clicked, host,
-            [self, host, id, key, sysFlag, corpId = corpId_, branchId = branchId_, codeE, nameE, descE, permSwitches,
+            [self, host, id, key, sysFlag, corpId = targetCorpId, branchId = targetBranchId, codeE, nameE, descE, permSwitches,
              mode = mode_]() {
                 if (codeE->text().trimmed().isEmpty() || nameE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Kode Role dan Nama Role wajib diisi."_s, mode, host);
@@ -323,7 +336,8 @@ SessionListPage::SessionListPage(const QString& corpId, const QString& branchId,
     bar->addWidget(refBtn);
     root->addWidget(headerBar);
 
-    table_ = createCleanTable({u"Username"_s, u"Nama"_s, u"Terminal"_s, u"Device"_s, u"Kedaluwarsa"_s}, 3, this);
+    table_ = createCleanTable(
+        {u"Username"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama"_s, u"Terminal"_s, u"Device"_s, u"Kedaluwarsa"_s}, 5, this);
     pagination_ = new PaginationBar(this);
     connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
     connect(table_, &QTableWidget::cellDoubleClicked, this,
@@ -375,10 +389,12 @@ void SessionListPage::refresh() {
         const int r = table_->rowCount();
         table_->insertRow(r);
         table_->setItem(r, 0, new QTableWidgetItem(s.username));
-        table_->setItem(r, 1, new QTableWidgetItem(s.fullName));
-        table_->setItem(r, 2, new QTableWidgetItem(s.terminalId));
-        table_->setItem(r, 3, new QTableWidgetItem(s.deviceLabel));
-        table_->setItem(r, 4, new QTableWidgetItem(s.expiresAt));
+        table_->setItem(r, 1, new QTableWidgetItem(s.corpName));
+        table_->setItem(r, 2, new QTableWidgetItem(s.branchName));
+        table_->setItem(r, 3, new QTableWidgetItem(s.fullName));
+        table_->setItem(r, 4, new QTableWidgetItem(s.terminalId));
+        table_->setItem(r, 5, new QTableWidgetItem(s.deviceLabel));
+        table_->setItem(r, 6, new QTableWidgetItem(s.expiresAt));
     }
     fitTableColumnsToContent(table_);
 }

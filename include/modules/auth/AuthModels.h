@@ -22,6 +22,8 @@ struct AccountRecord {
     QString departmentName;
     QString divisionName;
     QString jobTitleName;
+    QString corporationName;
+    QString branchName;
     QStringList roleNames;
 };
 
@@ -29,6 +31,8 @@ struct RoleRecord {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString code;
     QString name;
     QString description;
@@ -39,6 +43,8 @@ struct PermissionListItem {
     QString id;
     QString corporationId;
     QString branchId;
+    QString corporationName;
+    QString branchName;
     QString groupCode;
     QString code;
     QString name;
