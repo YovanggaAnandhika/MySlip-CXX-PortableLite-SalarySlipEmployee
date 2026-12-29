@@ -46,7 +46,7 @@ int main(int argc, char* argv[]) {
     app.setOrganizationName(QStringLiteral(SALARYREPORT_ORG_NAME));
     app.setApplicationName(QStringLiteral(SALARYREPORT_APP_NAME));
     app.setApplicationVersion(QStringLiteral(SALARYREPORT_APP_VERSION));
-    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.png")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.svg")));
 
     installUnixSignalHandlers(app);
 

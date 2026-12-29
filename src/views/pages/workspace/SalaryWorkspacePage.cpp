@@ -30,6 +30,7 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QStyle>
+#include <QSvgRenderer>
 #include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -102,27 +103,10 @@ QString formatByteSize(quint64 bytes) {
     return u"%1 GB"_s.arg(static_cast<double>(bytes) / kGB, 0, 'f', 2);
 }
 
-QPixmap makeBrandLogoPixmap(bool isDark, int logicalSize, qreal dpr) {
-    return renderHiDpiPixmap(logicalSize, dpr, [isDark](QPainter& p, int sz) {
-        p.scale(sz / 32.0, sz / 32.0);
-        p.setRenderHint(QPainter::Antialiasing, true);
-
-        QLinearGradient bgGrad(0, 0, 32, 32);
-        if (isDark) {
-            bgGrad.setColorAt(0.0, QColor(u"#FFFFFF"_s));
-            bgGrad.setColorAt(1.0, QColor(u"#E2E8F0"_s));
-        } else {
-            bgGrad.setColorAt(0.0, QColor(u"#0F172A"_s));
-            bgGrad.setColorAt(1.0, QColor(u"#1E3A8A"_s));
-        }
-        p.setBrush(bgGrad);
-        p.setPen(QPen(isDark ? QColor(u"#CBD5E1"_s) : QColor(u"#1D4ED8"_s), 1.2));
-        p.drawRoundedRect(QRectF(1.0, 1.0, 30.0, 30.0), 7.5, 7.5);
-
-        QFont f(u"Helvetica"_s, 12, QFont::Black);
-        p.setFont(f);
-        p.setPen(isDark ? QColor(u"#0F172A"_s) : QColor(u"#FFFFFF"_s));
-        p.drawText(QRectF(0, 0, 32, 32), Qt::AlignCenter, u"SR"_s);
+QPixmap makeBrandLogoPixmap(bool, int logicalSize, qreal dpr) {
+    return renderHiDpiPixmap(logicalSize, dpr, [](QPainter& p, int sz) {
+        QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
+        renderer.render(&p, QRectF(0, 0, sz, sz));
     });
 }
 

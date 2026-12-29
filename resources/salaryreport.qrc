@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/icons">
         <file alias="chevron-down.svg">icons/chevron-down.svg</file>
+        <file alias="app_logo.svg">icons/app_logo.svg</file>
         <file alias="app_logo.png">icons/app_logo.png</file>
     </qresource>
     <qresource prefix="/migrations">

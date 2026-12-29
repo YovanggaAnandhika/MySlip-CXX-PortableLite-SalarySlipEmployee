@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="shieldGrad" x1="16" y1="10" x2="112" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="docGrad" x1="40" y1="32" x2="88" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield emblem (transparent background) -->
+  <path d="M64 8L20 24V58C20 87.5 38.8 112.6 64 120C89.2 112.6 108 87.5 108 58V24L64 8Z"
+        fill="url(#shieldGrad)" stroke="#60A5FA" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Minimalist payslip document inside shield -->
+  <path d="M44 34H72L86 48V90C86 93.3137 83.3137 96 80 96H44C40.6863 96 38 93.3137 38 90V40C38 36.6863 40.6863 34 44 34Z"
+        fill="url(#docGrad)"/>
+  <!-- Folded corner -->
+  <path d="M72 34V44C72 46.2091 73.7909 48 76 48H86L72 34Z" fill="#BFDBFE"/>
+  <!-- Statement lines -->
+  <rect x="46" y="48" width="20" height="4.5" rx="2.25" fill="#2563EB"/>
+  <rect x="46" y="58" width="32" height="4.5" rx="2.25" fill="#93C5FD"/>
+  <rect x="46" y="68" width="26" height="4.5" rx="2.25" fill="#93C5FD"/>
+  <!-- Encrypted lock keyhole badge -->
+  <circle cx="64" cy="82" r="9.5" fill="#1E3A8A"/>
+  <circle cx="64" cy="80.2" r="2.6" fill="#FFFFFF"/>
+  <path d="M62.6 81.5H65.4L66 86.5H62L62.6 81.5Z" fill="#FFFFFF"/>
+</svg>
