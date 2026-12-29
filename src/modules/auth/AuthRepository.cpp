@@ -194,6 +194,65 @@ database::DbResult AuthRepository::upsertRole(const RoleRecord& role, const QStr
     });
 }
 
+database::DbResult AuthRepository::deleteRole(const QString& id) {
+    return DatabaseManager::instance().execPrepared(
+        u"DELETE FROM accounts_permissions_role WHERE id=? AND is_system=0;"_s, {id});
+}
+
+QVector<AccountRoleJunctionRecord> AuthRepository::listAccountRoleJunctions(const QString& corpId,
+                                                                            const QString& branchId) const {
+    QVector<AccountRoleJunctionRecord> rows;
+    QString sql =
+        u"SELECT ar.account_id, ar.role_id, ar.corporation_id, ar.branch_id, COALESCE(c.name,''), COALESCE(b.name,''), "
+        "a.employee_code, a.full_name, r.code, r.name, ar.created_at "
+        "FROM accounts_role ar "
+        "JOIN accounts a ON a.id = ar.account_id "
+        "JOIN accounts_permissions_role r ON r.id = ar.role_id "
+        "LEFT JOIN corporations c ON c.id = ar.corporation_id "
+        "LEFT JOIN branches b ON b.id = ar.branch_id WHERE 1=1 "_s;
+    QVector<QVariant> params;
+    DatabaseManager::appendTenantFilter(sql, params, u"ar"_s, corpId, branchId);
+    sql += u" ORDER BY a.employee_code ASC, r.code ASC;"_s;
+    DatabaseManager::instance().query(sql, params, [&](sqlite3_stmt* s) {
+        AccountRoleJunctionRecord r;
+        r.accountId = DatabaseManager::colText(s, 0);
+        r.roleId = DatabaseManager::colText(s, 1);
+        r.corporationId = DatabaseManager::colText(s, 2);
+        r.branchId = DatabaseManager::colText(s, 3);
+        r.corporationName = DatabaseManager::colText(s, 4);
+        r.branchName = DatabaseManager::colText(s, 5);
+        r.employeeCode = DatabaseManager::colText(s, 6);
+        r.accountName = DatabaseManager::colText(s, 7);
+        r.roleCode = DatabaseManager::colText(s, 8);
+        r.roleName = DatabaseManager::colText(s, 9);
+        r.createdAt = DatabaseManager::colText(s, 10);
+        rows.append(r);
+    });
+    return rows;
+}
+
+database::DbResult AuthRepository::upsertAccountRole(const QString& oldAccountId, const QString& oldRoleId,
+                                                     const QString& newAccountId, const QString& newRoleId,
+                                                     const QString& corpId, const QString& branchId) {
+    auto& db = DatabaseManager::instance();
+    return db.transaction([&]() -> database::DbResult {
+        if (!oldAccountId.isEmpty() && !oldRoleId.isEmpty()) {
+            auto del = db.execPrepared(u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s,
+                                       {oldAccountId, oldRoleId});
+            if (!del.ok) return del;
+        }
+        return db.execPrepared(
+            u"INSERT OR IGNORE INTO accounts_role(account_id, role_id, corporation_id, branch_id) "
+            "VALUES(?, ?, ?, ?);"_s,
+            {newAccountId, newRoleId, corpId, branchId});
+    });
+}
+
+database::DbResult AuthRepository::deleteAccountRole(const QString& accountId, const QString& roleId) {
+    return DatabaseManager::instance().execPrepared(
+        u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s, {accountId, roleId});
+}
+
 QVector<PermissionListItem> AuthRepository::listPermissions(const QString& corpId, const QString& branchId) const {
     QVector<PermissionListItem> rows;
     QString sql =
@@ -219,6 +278,22 @@ QVector<PermissionListItem> AuthRepository::listPermissions(const QString& corpI
         rows.append(p);
     });
     return rows;
+}
+
+database::DbResult AuthRepository::upsertPermission(const PermissionListItem& perm) {
+    const QString id = perm.id.isEmpty() ? core::PasswordHasher::generateUuid() : perm.id;
+    return DatabaseManager::instance().execPrepared(
+        u"INSERT INTO accounts_permissions_lists(id, corporation_id, branch_id, group_code, code, name, description) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET group_code=excluded.group_code, code=excluded.code, "
+        "name=excluded.name, description=excluded.description;"_s,
+        {id, perm.corporationId, perm.branchId, perm.groupCode.trimmed().toUpper(), perm.code.trimmed(),
+         perm.name.trimmed(), perm.description.trimmed()});
+}
+
+database::DbResult AuthRepository::deletePermission(const QString& id) {
+    return DatabaseManager::instance().execPrepared(
+        u"DELETE FROM accounts_permissions_lists WHERE id=?;"_s, {id});
 }
 
 QSet<QString> AuthRepository::getRolePermissionIds(const QString& roleId) const {

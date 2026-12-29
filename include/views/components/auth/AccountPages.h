@@ -8,6 +8,7 @@
 class QTableWidget;
 
 namespace salaryreport::views {
+class LazySubTabHost;
 class PaginationBar;
 }
 
@@ -46,13 +47,10 @@ signals:
     void closeFormTabRequested(const QString& tabKey);
 
 private:
-    void openForm(const modules::auth::RoleRecord* existing = nullptr);
     QString corpId_;
     QString branchId_;
     ThemeMode mode_;
-    QVector<modules::auth::RoleRecord> items_;
-    QTableWidget* table_{nullptr};
-    PaginationBar* pagination_{nullptr};
+    LazySubTabHost* tabHost_{nullptr};
 };
 
 class SessionListPage : public QWidget {

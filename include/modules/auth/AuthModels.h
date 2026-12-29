@@ -51,6 +51,20 @@ struct PermissionListItem {
     QString description;
 };
 
+struct AccountRoleJunctionRecord {
+    QString accountId;
+    QString roleId;
+    QString corporationId;
+    QString branchId;
+    QString corporationName;
+    QString branchName;
+    QString employeeCode;
+    QString accountName;
+    QString roleCode;
+    QString roleName;
+    QString createdAt;
+};
+
 struct SessionRecord {
     QString id;
     QString corporationId;

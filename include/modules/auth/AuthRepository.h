@@ -15,7 +15,17 @@ public:
 
     QVector<RoleRecord> listRoles(const QString& corpId, const QString& branchId) const;
     database::DbResult upsertRole(const RoleRecord& role, const QStringList& permissionIds);
+    database::DbResult deleteRole(const QString& id);
+
+    QVector<AccountRoleJunctionRecord> listAccountRoleJunctions(const QString& corpId, const QString& branchId) const;
+    database::DbResult upsertAccountRole(const QString& oldAccountId, const QString& oldRoleId,
+                                         const QString& newAccountId, const QString& newRoleId,
+                                         const QString& corpId, const QString& branchId);
+    database::DbResult deleteAccountRole(const QString& accountId, const QString& roleId);
+
     QVector<PermissionListItem> listPermissions(const QString& corpId, const QString& branchId) const;
+    database::DbResult upsertPermission(const PermissionListItem& perm);
+    database::DbResult deletePermission(const QString& id);
     QSet<QString> getRolePermissionIds(const QString& roleId) const;
     QSet<QString> getAccountPermissionCodes(const QString& accountId) const;
     QStringList getAccountRoleIds(const QString& accountId) const;

@@ -1,0 +1,38 @@
+#pragma once
+
+#include "modules/auth/AuthModels.h"
+#include "views/components/common/tabs/ISubTabPage.h"
+#include "views/theme/SalaryTheme.h"
+
+#include <QVector>
+
+class QTableWidget;
+
+namespace salaryreport::views {
+class PaginationBar;
+}
+
+namespace salaryreport::views::auth {
+
+class RoleGroupListTab : public ISubTabPage {
+    Q_OBJECT
+public:
+    explicit RoleGroupListTab(const QString& corpId, const QString& branchId, ThemeMode mode,
+                              QWidget* parent = nullptr);
+
+    void refreshData() override;
+    QString addTooltip() const override;
+    void onAddRequested() override;
+    void setTenantContext(const QString& corpId, const QString& branchId) override;
+
+private:
+    void openForm(const modules::auth::RoleRecord* existing = nullptr);
+    QString corpId_;
+    QString branchId_;
+    ThemeMode mode_;
+    QVector<modules::auth::RoleRecord> items_;
+    QTableWidget* table_{nullptr};
+    PaginationBar* pagination_{nullptr};
+};
+
+} // namespace salaryreport::views::auth
