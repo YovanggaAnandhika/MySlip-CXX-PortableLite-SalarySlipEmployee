@@ -270,11 +270,16 @@ int FirestoreSyncEngine::computeBackoffMs(int consecutiveFailures) const {
 void FirestoreSyncEngine::workerLoop() {
     int consecutiveFailures = 0;
     while (running_.load(std::memory_order_acquire)) {
-        if (DatabaseManager::instance().isOpen() && pendingCount() > 0) {
-            const bool ok = flushOnce();
-            consecutiveFailures = ok ? 0 : (consecutiveFailures + 1);
-            if (ok && pendingCount() > 0) {
-                continue; // Drain remaining batches immediately without waiting 15s
+        if (DatabaseManager::instance().isOpen()) {
+            ensureDbSyncId();
+            if (pendingCount() > 0) {
+                const bool ok = flushOnce();
+                consecutiveFailures = ok ? 0 : (consecutiveFailures + 1);
+                if (ok && pendingCount() > 0) {
+                    continue; // Drain remaining batches immediately without waiting 15s
+                }
+            } else {
+                consecutiveFailures = 0;
             }
         } else {
             consecutiveFailures = 0;

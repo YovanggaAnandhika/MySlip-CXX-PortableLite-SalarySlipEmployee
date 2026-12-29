@@ -61,6 +61,10 @@ class FirestoreSyncTest final : public QObject {
 
 private slots:
     void testUniqueDefaultDbPathAndSyncId() {
+        Q_INIT_RESOURCE(salaryreport);
+        if (QFile::exists(QStringLiteral(":/config/firestore_sa.json"))) {
+            QVERIFY(core::sync::FirestoreConfig::loadEmbedded().isConfigured());
+        }
         const QString p1 = database::LocalDbConfig::defaultDbPath();
         const QString p2 = database::LocalDbConfig::defaultDbPath();
         QVERIFY(p1.contains(u"myslip-"_s));
