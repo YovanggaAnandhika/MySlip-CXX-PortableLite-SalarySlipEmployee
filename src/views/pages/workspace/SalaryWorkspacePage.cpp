@@ -1,6 +1,7 @@
 #include "views/pages/workspace/SalaryWorkspacePage.h"
 
 #include "core/async/AsyncTaskRunner.h"
+#include "core/sync/FirestoreSyncEngine.h"
 #include "database/DatabaseManager.h"
 #include "modules/auth/AuthRepository.h"
 #include "modules/auth/AuthService.h"
@@ -170,6 +171,14 @@ SalaryWorkspacePage::SalaryWorkspacePage(ThemeMode mode, QWidget* parent) : QWid
     timer->start(1000);
     updateClock();
     updateTelemetry();
+
+    connect(&core::sync::FirestoreSyncEngine::instance(), &core::sync::FirestoreSyncEngine::remoteChangesApplied,
+            this, [this]() {
+                loadCorpBranchSelectors();
+                updateSidebarPermissions();
+                propagateTenantContextToOpenTabs();
+            },
+            Qt::QueuedConnection);
 }
 
 void SalaryWorkspacePage::setupUi() {

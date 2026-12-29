@@ -291,7 +291,7 @@ void FirestoreSyncEngine::workerLoop() {
                 consecutiveFailures = 0;
             }
             const qint64 nowEpoch = QDateTime::currentSecsSinceEpoch();
-            if (consecutiveFailures == 0 && (nowEpoch - lastPullEpoch) >= 60) {
+            if (consecutiveFailures == 0 && (nowEpoch - lastPullEpoch) >= 5) {
                 pullOnce();
                 lastPullEpoch = QDateTime::currentSecsSinceEpoch();
             }
@@ -302,7 +302,7 @@ void FirestoreSyncEngine::workerLoop() {
 
         const unsigned long waitMs = (consecutiveFailures > 0)
                                          ? static_cast<unsigned long>(computeBackoffMs(consecutiveFailures))
-                                         : 15000UL;
+                                         : 5000UL;
         QMutexLocker lock(&mutex_);
         if (!running_.load(std::memory_order_acquire)) break;
         if (!wakeRequested_.exchange(false, std::memory_order_acq_rel)) {
@@ -491,6 +491,7 @@ bool FirestoreSyncEngine::pullOnce() {
         QVariantMap fields;
     };
 
+    bool anyLocalChange = false;
     for (const char* tblRaw : kPullTables) {
         const QString tbl = QString::fromLatin1(tblRaw);
         QVector<RemoteDoc> docs;
@@ -563,8 +564,34 @@ bool FirestoreSyncEngine::pullOnce() {
 
                 const QString sql = u"INSERT INTO \"%1\"(%2) VALUES(%3) ON CONFLICT%4 DO UPDATE SET %5;"_s.arg(
                     tbl, cols.join(u", "_s), placeholders.join(u", "_s), conflictTarget, updateSets.join(u", "_s));
+                bool changed = true;
+                if (tbl != u"accounts_role"_s && tbl != u"accounts_role_permissions"_s && tbl != u"app_settings"_s) {
+                    db.query(u"SELECT * FROM \"%1\" WHERE id=? LIMIT 1;"_s.arg(tbl), {doc.recordId},
+                             [&](sqlite3_stmt* s) {
+                                 changed = false;
+                                 const int sc = sqlite3_column_count(s);
+                                 for (int c = 0; c < sc; ++c) {
+                                     const QString cn = QString::fromUtf8(sqlite3_column_name(s, c));
+                                     if (!doc.fields.contains(cn)) continue;
+                                     const QVariant rv = doc.fields.value(cn);
+                                     const int ct = sqlite3_column_type(s, c);
+                                     if (ct == SQLITE_NULL) {
+                                         if (!rv.isNull() && rv.isValid()) { changed = true; break; }
+                                     } else if (ct == SQLITE_INTEGER) {
+                                         if (rv.toLongLong() != sqlite3_column_int64(s, c)) { changed = true; break; }
+                                     } else if (ct == SQLITE_FLOAT) {
+                                         if (rv.toDouble() != sqlite3_column_double(s, c)) { changed = true; break; }
+                                     } else {
+                                         if (rv.toString() != DatabaseManager::colText(s, c)) { changed = true; break; }
+                                     }
+                                 }
+                             });
+                }
+                if (!changed) continue;
+
                 auto r = db.execPrepared(sql, params);
                 if (!r.ok) return r;
+                anyLocalChange = true;
             }
 
             // Delete local rows that were previously synced but removed in Firestore
@@ -580,21 +607,28 @@ bool FirestoreSyncEngine::pullOnce() {
                     if (sep > 0) {
                         db.execPrepared(u"DELETE FROM accounts_role WHERE account_id=? AND role_id=?;"_s,
                                         {sid.left(sep), sid.mid(sep + 1)});
+                        anyLocalChange = true;
                     }
                 } else if (tbl == u"accounts_role_permissions"_s) {
                     const int sep = sid.indexOf(QLatin1Char('_'));
                     if (sep > 0) {
                         db.execPrepared(u"DELETE FROM accounts_role_permissions WHERE role_id=? AND permission_id=?;"_s,
                                         {sid.left(sep), sid.mid(sep + 1)});
+                        anyLocalChange = true;
                     }
                 } else if (tbl == u"app_settings"_s) {
                     db.execPrepared(u"DELETE FROM app_settings WHERE key=?;"_s, {sid});
+                    anyLocalChange = true;
                 } else {
                     db.execPrepared(u"DELETE FROM \"%1\" WHERE id=?;"_s.arg(tbl), {sid});
+                    anyLocalChange = true;
                 }
             }
             return {true, {}};
         });
+    }
+    if (anyLocalChange) {
+        emit remoteChangesApplied();
     }
     return true;
 }
