@@ -41,8 +41,8 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     bar->setContentsMargins(20, 12, 20, 12);
     bar->setSpacing(8);
     bar->addWidget(
-        createPanelTitleBlock(u"Data Penampung Gaji Karyawan"_s,
-                              u"Daftar batch gaji bulanan (2× klik baris untuk membuka rincian slip karyawan)"_s,
+        createPanelTitleBlock(u"Data Gaji Karyawan"_s,
+                              u"Daftar batch gaji bulanan"_s,
                               headerBar),
         1);
 

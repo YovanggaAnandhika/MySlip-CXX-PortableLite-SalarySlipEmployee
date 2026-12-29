@@ -158,7 +158,7 @@ void SalarySlipDetailTab::setupUi() {
     auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang Data & Preview"_s, headerBar);
     auto* pdfBtn = createIconActionBtn(
         MenuIconKind::DownloadPdf,
-        isBlankTemplate_ ? u"Unduh Contoh PDF Kosong"_s : u"Unduh Slip PDF (Password DDMMYYYY)"_s, headerBar,
+        isBlankTemplate_ ? u"Unduh Contoh PDF Kosong"_s : u"Unduh Slip PDF"_s, headerBar,
         isBlankTemplate_);
 
     connect(zoomOutBtn, &QPushButton::clicked, this, [this]() {
@@ -183,7 +183,7 @@ void SalarySlipDetailTab::setupUi() {
     hl->addWidget(pdfBtn);
 
     if (!isBlankTemplate_) {
-        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip ke Email Karyawan (SMTP)"_s,
+        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim ke Email Karyawan"_s,
                                             headerBar, true);
         connect(sendBtn, &QPushButton::clicked, this, &SalarySlipDetailTab::onSendEmail);
         hl->addWidget(sendBtn);
@@ -221,7 +221,7 @@ void SalarySlipDetailTab::setupUi() {
     ptRow->setContentsMargins(16, 0, 16, 0);
     ptRow->setSpacing(10);
 
-    auto* pvTitle = new QLabel(u"Preview Slip PDF (A4)"_s, previewToolbar_);
+    auto* pvTitle = new QLabel(u"Preview Slip PDF"_s, previewToolbar_);
     pvTitle->setStyleSheet(u"font-size: 12px; font-weight: 700; border: none;"_s);
     previewMetaLbl_ = new QLabel(previewToolbar_);
     previewMetaLbl_->setStyleSheet(u"font-size: 11px; font-weight: 600; color: #64748B; border: none;"_s);
@@ -280,14 +280,14 @@ void SalarySlipDetailTab::setupUi() {
     footerBar->setSpacing(0);
 
     bottomDownloadBtn_ = new QPushButton(
-        isBlankTemplate_ ? u"UNDUH CONTOH PDF KOSONG"_s : u"UNDUH SLIP PDF BERPASSWORD (DDMMYYYY)"_s, this);
+        isBlankTemplate_ ? u"UNDUH CONTOH PDF KOSONG"_s : u"UNDUH SLIP PDF"_s, this);
     bottomDownloadBtn_->setObjectName(u"PayButton"_s);
     bottomDownloadBtn_->setCursor(Qt::PointingHandCursor);
     connect(bottomDownloadBtn_, &QPushButton::clicked, this, &SalarySlipDetailTab::onDownloadPdf);
     footerBar->addWidget(bottomDownloadBtn_, 1);
 
     if (!isBlankTemplate_) {
-        bottomEmailBtn_ = new QPushButton(u"KIRIM SLIP KE EMAIL KARYAWAN (SMTP)"_s, this);
+        bottomEmailBtn_ = new QPushButton(u"KIRIM KE EMAIL KARYAWAN"_s, this);
         bottomEmailBtn_->setCursor(Qt::PointingHandCursor);
         bottomEmailBtn_->setFixedHeight(40);
         connect(bottomEmailBtn_, &QPushButton::clicked, this, &SalarySlipDetailTab::onSendEmail);
@@ -546,7 +546,7 @@ void SalarySlipDetailTab::rebuildDetailSheet() {
         buildSectionTable({u"No"_s, u"Kode"_s, u"Komponen Pendapatan"_s, u"Kolom CSV"_s, u"Nominal"_s}, earnRows,
                           detailCanvas_));
 
-    auto* dedHdr = new QLabel(u"RINCIAN POTONGAN & PAJAK (BPJS, PPH 21, PPN)"_s, detailCanvas_);
+    auto* dedHdr = new QLabel(u"RINCIAN POTONGAN & PAJAK"_s, detailCanvas_);
     dedHdr->setStyleSheet(u"font-size: 10.5px; font-weight: 700; letter-spacing: 0.7px; color: #64748B;"_s);
     detailLayout_->addWidget(dedHdr);
     if (dedRows.isEmpty()) {
@@ -584,7 +584,7 @@ void SalarySlipDetailTab::rebuildDetailSheet() {
         sumLay->addLayout(row);
     };
 
-    addSumRow(u"Total Pendapatan (Bruto)"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.grossTotal), false);
+    addSumRow(u"Total Pendapatan"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.grossTotal), false);
     addSumRow(u"Total Potongan"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.deductionTotal), false);
     addSumRow(u"Total Pajak"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.taxTotal), false);
     if (item_.ppnTotal > 0.0) {

@@ -46,7 +46,7 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
     headerLbl_ = new QLabel(u"Detail Gaji Karyawan"_s, titleBox);
     headerLbl_->setStyleSheet(u"font-size: 16px; font-weight: 700;"_s);
     auto* subLbl =
-        new QLabel(u"2× Klik baris untuk Detail & Preview Slip  ·  Unduh PDF (DDMMYYYY) atau kirim via SMTP"_s,
+        new QLabel(u"Rincian slip gaji karyawan, unduh PDF & kirim email"_s,
                    titleBox);
     subLbl->setObjectName(u"MutedLbl"_s);
     tCol->addWidget(headerLbl_);
@@ -104,9 +104,9 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
             menu.addAction(makeMenuIcon(MenuIconKind::Preview, fg), u"Lihat Detail & Preview Slip Gaji"_s);
         menu.addSeparator();
         auto* pdfAct = menu.addAction(makeMenuIcon(MenuIconKind::DownloadPdf, fg),
-                                      u"Unduh Slip PDF (Password DDMMYYYY)"_s);
+                                      u"Unduh Slip PDF"_s);
         auto* sendAct = menu.addAction(makeMenuIcon(MenuIconKind::SendEmail, fg),
-                                       u"Kirim Slip ke Email Karyawan (SMTP)"_s);
+                                       u"Kirim ke Email Karyawan"_s);
         menu.addSeparator();
         auto* refAct = menu.addAction(makeMenuIcon(MenuIconKind::Refresh, fg), u"Muat Ulang"_s);
         connect(detailAct, &QAction::triggered, this,
@@ -156,9 +156,9 @@ void SalaryBatchDetailTab::renderCurrentPage() {
         actLayout->setContentsMargins(6, 4, 6, 4);
         actLayout->setSpacing(6);
 
-        auto* prevBtn = createIconActionBtn(MenuIconKind::Preview, u"Detail & Preview Slip Gaji"_s, actWidget);
-        auto* pdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Slip PDF (Password DDMMYYYY)"_s, actWidget);
-        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip Gaji via Email (SMTP)"_s, actWidget, true);
+        auto* prevBtn = createIconActionBtn(MenuIconKind::Preview, u"Detail & Preview Slip"_s, actWidget);
+        auto* pdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Slip PDF"_s, actWidget);
+        auto* sendBtn = createIconActionBtn(MenuIconKind::SendEmail, u"Kirim Slip via Email"_s, actWidget, true);
 
         const QString itemId = it.id;
         const QString slipLabel = u"%1 - %2"_s.arg(it.employeeCode, it.employeeName);

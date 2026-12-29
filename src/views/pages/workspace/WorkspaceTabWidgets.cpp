@@ -86,7 +86,7 @@ WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QSt
 
     auto* btnRow = new QHBoxLayout();
     btnRow->setSpacing(10);
-    auto* btnSalary = new QPushButton(u"Data Gaji (Payroll)"_s, this);
+    auto* btnSalary = new QPushButton(u"Data Gaji"_s, this);
     btnSalary->setObjectName(u"PrimaryBtn"_s);
     auto* btnAccounts = new QPushButton(u"Karyawan && Akun"_s, this);
     auto* btnMaster = new QPushButton(u"Master Data"_s, this);
