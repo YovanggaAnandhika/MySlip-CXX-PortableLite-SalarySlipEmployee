@@ -212,9 +212,10 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
         QTabWidget#WorkspaceTabs::pane { border: none; background-color: __BG_PRIMARY__; }
         QTabWidget#WorkspaceTabs > QTabBar { background-color: __BG_SECONDARY__; border-bottom: 1px solid __BORDER__; }
         QTabWidget#WorkspaceTabs > QTabBar::scroller { width: 0px; }
+        QTabWidget#WorkspaceTabs > QTabBar QToolButton { width: 0px; height: 0px; border: none; background: transparent; }
         QTabWidget#WorkspaceTabs > QTabBar::tear { width: 0px; border: none; }
         QTabWidget#WorkspaceTabs > QTabBar::tab {
-            background-color: __BG_SECONDARY__; color: __TEXT_SECONDARY__; margin: 0px; min-width: 110px; max-width: 210px;
+            background-color: __BG_SECONDARY__; color: __TEXT_SECONDARY__; margin: 0px; min-width: 110px;
             padding: 9px 14px 9px 16px; border: none; border-right: 1px solid __BORDER__;
             font-weight: 600; font-size: 12.5px;
         }

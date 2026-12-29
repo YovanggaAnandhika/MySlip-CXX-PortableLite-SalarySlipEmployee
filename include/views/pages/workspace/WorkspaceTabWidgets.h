@@ -48,4 +48,15 @@ private:
     bool isEmpty_{true};
 };
 
+class TabWheelScrollFilter final : public QObject {
+public:
+    explicit TabWheelScrollFilter(QTabBar* bar);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    QTabBar* bar_{nullptr};
+};
+
 } // namespace salaryreport::views

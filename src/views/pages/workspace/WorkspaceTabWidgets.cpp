@@ -7,7 +7,9 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStyleOptionTab>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 using namespace Qt::StringLiterals;
 
@@ -58,12 +60,16 @@ void WorkspaceTabBar::paintTab(QPainter& painter, int index) {
 
     QStyleOptionTab option;
     initStyleOption(&option, index);
-    option.rect = labelRect;
     const QColor fg = selected ? colors_.textPrimary : colors_.textSecondary;
-    option.palette.setColor(QPalette::WindowText, fg);
-    option.palette.setColor(QPalette::ButtonText, fg);
-    option.palette.setColor(QPalette::Text, fg);
-    style()->drawControl(QStyle::CE_TabBarTabLabel, &option, &painter, this);
+    QFont tabFont = font();
+    tabFont.setWeight(selected ? QFont::Bold : QFont::DemiBold);
+    painter.setFont(tabFont);
+    painter.setPen(fg);
+    const QString text = tabText(index).replace(u"&&"_s, u"&"_s);
+    const QString drawn = (painter.fontMetrics().horizontalAdvance(text) <= labelRect.width())
+                              ? text
+                              : painter.fontMetrics().elidedText(text, Qt::ElideRight, labelRect.width());
+    painter.drawText(labelRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, drawn);
 
     if (selected) {
         painter.fillRect(QRect(tabRect.left(), tabRect.top(), tabRect.width(), 2), colors_.accent);
@@ -114,9 +120,32 @@ WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QTabWidget(parent) {
     setTabsClosable(false);
     setMovable(true);
     setDocumentMode(true);
-    bar_->setElideMode(Qt::ElideRight);
+    bar_->setElideMode(Qt::ElideNone);
     bar_->setExpanding(false);
-    bar_->setUsesScrollButtons(false);
+    bar_->setUsesScrollButtons(true);
+    bar_->installEventFilter(new TabWheelScrollFilter(bar_));
+}
+
+TabWheelScrollFilter::TabWheelScrollFilter(QTabBar* bar) : QObject(bar), bar_(bar) {}
+
+bool TabWheelScrollFilter::eventFilter(QObject*, QEvent* event) {
+    if (event->type() == QEvent::Wheel && bar_) {
+        auto* we = static_cast<QWheelEvent*>(event);
+        const int dx = we->angleDelta().x();
+        const int dy = we->angleDelta().y();
+        const int delta = (qAbs(dx) > qAbs(dy)) ? dx : dy;
+        if (delta != 0) {
+            const auto btns = bar_->findChildren<QToolButton*>();
+            if (btns.size() >= 2) {
+                QToolButton* target = (delta > 0) ? btns[0] : btns[1];
+                if (target && target->isEnabled()) {
+                    target->click();
+                }
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 void WorkspaceTabWidget::setThemeMode(ThemeMode mode) {
