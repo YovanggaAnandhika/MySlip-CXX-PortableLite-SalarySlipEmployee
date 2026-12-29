@@ -378,7 +378,7 @@ void SalaryWorkspacePage::setupHeaderBar() {
         auto* profileInfo = menu.addAction(u"%1 (%2)"_s.arg(session_.fullName, session_.employeeCode));
         profileInfo->setEnabled(false);
         menu.addSeparator();
-        auto* myProfileAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::User, fg), u"Profil Saya"_s);
+        auto* myProfileAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Users, fg), u"Profil Saya"_s);
         auto* sessionsAct = menu.addAction(ui_utils::makeMenuIcon(ui_utils::MenuIconKind::Clock, fg), u"Sesi Login"_s);
         auto* logoutAct = menu.addAction(makeVectorIcon(IconKind::Logout, QColor(u"#EF4444"_s), 16), u"Keluar"_s);
         connect(myProfileAct, &QAction::triggered, this, &SalaryWorkspacePage::openMyProfileTab);
