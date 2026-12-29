@@ -39,7 +39,7 @@ public:
     bool online{false};
     int commitCalls{0};
     QVector<QJsonObject> committedPayloads;
-    QHash<QString, HttpResponse> getRoutes;
+    QHash<QString, core::sync::HttpResponse> getRoutes;
 
     core::sync::HttpResponse postForm(const QString&, const QByteArray&) override {
         if (!online) return {0, {}, u"Network offline"_s, 0, 0};
@@ -49,10 +49,15 @@ public:
     core::sync::HttpResponse getJson(const QString& url, const QString& bearerToken) override {
         if (!online) return {0, {}, u"Network offline"_s, 0, 0};
         if (bearerToken != u"mock-access-token"_s) return {401, R"({"error":"unauthorized"})", {}, 0, 24};
+        int bestLen = -1;
+        core::sync::HttpResponse bestResp{404, {}, {}, 0, 0};
         for (auto it = getRoutes.constBegin(); it != getRoutes.constEnd(); ++it) {
-            if (url.startsWith(it.key())) return it.value();
+            if (url.startsWith(it.key()) && it.key().size() > bestLen) {
+                bestLen = it.key().size();
+                bestResp = it.value();
+            }
         }
-        return {404, {}, {}, 0, 0};
+        return bestResp;
     }
 
     core::sync::HttpResponse postJson(const QString&, const QByteArray& jsonBody, const QString& bearerToken) override {
