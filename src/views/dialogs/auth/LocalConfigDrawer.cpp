@@ -3,7 +3,10 @@
 #include "database/DatabaseManager.h"
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
+#include "views/dialogs/auth/DbPassphraseDialog.h"
+#include "views/dialogs/auth/MigrateModeDialog.h"
 #include "views/dialogs/auth/SeederModeDialog.h"
+#include "views/dialogs/auth/SuperAdminSeedDialog.h"
 #include "views/dialogs/common/FramelessModalDialog.h"
 
 #include <QFile>
