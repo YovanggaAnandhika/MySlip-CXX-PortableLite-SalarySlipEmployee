@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 #include <QMutex>
+#include <QObject>
 #include <QString>
 #include <QVector>
 #include <QWaitCondition>
@@ -23,9 +24,15 @@ struct OutboxEntry {
     int retryCount{0};
 };
 
-class FirestoreSyncEngine {
+class FirestoreSyncEngine : public QObject {
+    Q_OBJECT
 public:
     static FirestoreSyncEngine& instance();
+
+signals:
+    void remoteChangesApplied();
+
+public:
 
     void start();
     void stopAndFlush(int timeoutMs = 1500);
