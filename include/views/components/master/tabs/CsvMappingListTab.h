@@ -1,0 +1,32 @@
+#pragma once
+
+#include "modules/master/MasterConfigModels.h"
+#include "views/components/common/tabs/ISubTabPage.h"
+#include "views/theme/SalaryTheme.h"
+
+#include <QVector>
+
+class QTableWidget;
+
+namespace salaryreport::views::master {
+
+class CsvMappingListTab : public ISubTabPage {
+    Q_OBJECT
+public:
+    explicit CsvMappingListTab(const QString& corpId, const QString& branchId, ThemeMode mode,
+                               QWidget* parent = nullptr);
+
+    void refreshData() override;
+    QString addTooltip() const override;
+    void onAddRequested() override;
+
+private:
+    void openForm(const modules::master::CsvColumnMappingRecord* existing = nullptr);
+    QString corpId_;
+    QString branchId_;
+    ThemeMode mode_;
+    QVector<modules::master::CsvColumnMappingRecord> items_;
+    QTableWidget* table_{nullptr};
+};
+
+} // namespace salaryreport::views::master
