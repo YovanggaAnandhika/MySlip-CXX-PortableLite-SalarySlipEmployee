@@ -180,6 +180,10 @@ private slots:
 
         views::LocalConfigDrawer drawer(views::ThemeMode::Light);
         QCOMPARE(drawer.findChildren<QLineEdit*>().size(), 0); // Text-only DB path, no passphrase input
+        QVERIFY(drawer.findChild<QPushButton*>(QStringLiteral("PilihDbLainBtn")) != nullptr);
+
+        views::DbPassphraseDialog passDlg(QStringLiteral("/tmp/test.db"), views::ThemeMode::Light);
+        QVERIFY(passDlg.findChild<QLineEdit*>(QStringLiteral("SwitchDbPassEdit")) != nullptr);
 
         views::MigrateModeDialog migDlg(views::ThemeMode::Light);
         auto* list = migDlg.findChild<QListWidget*>();

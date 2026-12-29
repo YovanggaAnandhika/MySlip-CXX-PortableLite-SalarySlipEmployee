@@ -47,6 +47,7 @@ private:
     QLabel* subLbl_{nullptr};
     QLabel* dbPathValueLbl_{nullptr};
     QLabel* statusLbl_{nullptr};
+    QPushButton* chooseDbBtn_{nullptr};
     QPushButton* migrateBtn_{nullptr};
     QPushButton* seedBtn_{nullptr};
     QPushButton* doneBtn_{nullptr};

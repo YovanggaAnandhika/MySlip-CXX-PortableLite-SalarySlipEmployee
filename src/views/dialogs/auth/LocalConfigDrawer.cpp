@@ -7,6 +7,7 @@
 #include "views/dialogs/common/FramelessModalDialog.h"
 
 #include <QFile>
+#include <QFileDialog>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -101,6 +102,56 @@ void LocalConfigDrawer::setupUi() {
     noteLbl->setObjectName(u"MutedLbl"_s);
     noteLbl->setWordWrap(true);
     form->addWidget(noteLbl);
+
+    chooseDbBtn_ = new QPushButton(u"Pilih DB Lain"_s, body);
+    chooseDbBtn_->setObjectName(u"PilihDbLainBtn"_s);
+    chooseDbBtn_->setFixedHeight(38);
+    chooseDbBtn_->setCursor(Qt::PointingHandCursor);
+    connect(chooseDbBtn_, &QPushButton::clicked, this, [this]() {
+        const QString currentPath = database::LocalDbConfig::load().sqlitePath;
+        const QString selected = QFileDialog::getOpenFileName(
+            this, u"Pilih File Database"_s, currentPath, u"SQLite Database (*.db *.sqlite)"_s);
+        if (selected.isEmpty()) return;
+
+        DbPassphraseDialog passDlg(selected, theme_, this);
+        if (passDlg.exec() != QDialog::Accepted) return;
+
+        const QString pass = passDlg.passphrase();
+        const auto prevCfg = database::LocalDbConfig::load();
+        const bool wasOpen = database::DatabaseManager::instance().isOpen();
+
+        const auto openRes = database::DatabaseManager::instance().open(selected, pass);
+        if (!openRes.ok) {
+            if (wasOpen && prevCfg.isConfigured()) {
+                database::DatabaseManager::instance().open(prevCfg.sqlitePath, prevCfg.passphrase);
+            }
+            statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
+            statusLbl_->setText(u"Passphrase salah atau file database tidak valid."_s);
+            FramelessModalDialog::notice(u"Gagal Membuka Database"_s, openRes.error, theme_, this);
+            return;
+        }
+
+        const auto migRes = database::MigrationRunner::runMigrations();
+        if (!migRes.ok) {
+            statusLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600;"_s);
+            statusLbl_->setText(migRes.error);
+            FramelessModalDialog::notice(u"Migrasi Database Gagal"_s, migRes.error, theme_, this);
+            return;
+        }
+
+        database::LocalDbConfig nextCfg;
+        nextCfg.sqlitePath = selected;
+        nextCfg.passphrase = pass;
+        nextCfg.autoMigrate = true;
+        database::LocalDbConfig::save(nextCfg);
+
+        dbPathValueLbl_->setText(selected);
+        updateSeederVisibility();
+        statusLbl_->setStyleSheet(u"color: #16A34A; font-weight: 600;"_s);
+        statusLbl_->setText(u"Database berhasil dibuka."_s);
+        emit databaseReady();
+    });
+    form->addWidget(chooseDbBtn_);
 
     statusLbl_ = new QLabel(body);
     statusLbl_->setWordWrap(true);
@@ -220,6 +271,15 @@ void LocalConfigDrawer::applyTheme() {
                                                                         c.border.name(), c.surfaceHover.name(),
                                                                         c.textPrimary.name()));
 
+    if (chooseDbBtn_) {
+        chooseDbBtn_->setStyleSheet(
+            u"QPushButton { background-color: %1; color: %2; border: 1px solid %3; border-radius: 8px; "
+            "font-size: 12.5px; font-weight: 600; padding: 0 14px; } "
+            "QPushButton:hover { background-color: %4; border-color: %5; }"_s.arg(
+                c.bgSecondary.name(), c.textPrimary.name(), c.border.name(), c.surfaceHover.name(),
+                c.accent.name()));
+    }
+
     const QString edgeBtn =
         u"QPushButton { background-color: %1; color: %2; border: none; border-top: 1px solid %3; "
         "border-radius: 0px; min-height: 42px; max-height: 42px; font-size: 12px; font-weight: 700; %4 }"
@@ -244,7 +304,8 @@ bool LocalConfigDrawer::hasSeededAccounts() const {
 }
 
 void LocalConfigDrawer::updateSeederVisibility() {
-    if (seedBtn_) seedBtn_->setVisible(!hasSeededAccounts());
+    const bool alreadyInitialized = hasSeededAccounts() || database::MigrationRunner::isInitialSetupDone();
+    if (seedBtn_) seedBtn_->setVisible(!alreadyInitialized);
 }
 
 void LocalConfigDrawer::loadFromSettings() {
