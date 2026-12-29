@@ -2,6 +2,7 @@
 #include "database/DatabaseManager.h"
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
+#include "modules/auth/AuthRepository.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryCsvParser.h"
@@ -46,10 +47,10 @@ private slots:
         QVERIFY(database::MigrationRunner::runMigrations().ok);
         QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
 
-        const auto corps = modules::organization::OrganizationRepository().listCorporations();
-        QVERIFY(!corps.isEmpty());
-        const auto branches = modules::organization::OrganizationRepository().listBranches(corps.first().id);
-        QVERIFY(!branches.isEmpty());
+        const auto accounts = modules::auth::AuthRepository().listAccounts(QString(), QString());
+        QVERIFY(!accounts.isEmpty());
+        const QString corpId = accounts.first().corporationId;
+        const QString branchId = accounts.first().branchId;
 
         const QStringList headers = {
             u"No"_s,   u"ID"_s,     u"Nama"_s,   u"Divisi"_s,  u"Email"_s,    u"Tgl Lahir"_s,
@@ -69,7 +70,7 @@ private slots:
         QCOMPARE(rows[0].size(), headers.size());
 
         const auto parsed =
-            modules::salary::SalaryCsvParser::parseFile(xlsxPath, corps.first().id, branches.first().id, u"Default"_s);
+            modules::salary::SalaryCsvParser::parseFile(xlsxPath, corpId, branchId, u"Default"_s);
         QVERIFY2(parsed.ok, qPrintable(parsed.error));
         QCOMPARE(parsed.items.size(), 1);
         QCOMPARE(parsed.items.first().employeeCode, u"HGS-001"_s);

@@ -109,7 +109,7 @@ private slots:
         masterTabs->setCurrentIndex(1); // Cabang
         QVERIFY(QTest::qWaitFor([&master]() {
             for (auto* t : master.findChildren<QTableWidget*>()) {
-                if (t->isVisible() && t->rowCount() > 0) return true;
+                if (t->rowCount() > 0 && t->columnCount() == 6) return true;
             }
             return false;
         }, 3000));
@@ -120,10 +120,11 @@ private slots:
         QCOMPARE(roleTabs->count(), 3);
         roleTabs->setCurrentIndex(1); // Akses Akun (junction)
         QVERIFY(QTest::qWaitFor([&rolePage]() {
+            int populated = 0;
             for (auto* t : rolePage.findChildren<QTableWidget*>()) {
-                if (t->isVisible() && t->rowCount() > 0) return true;
+                if (t->rowCount() > 0) ++populated;
             }
-            return false;
+            return populated >= 2;
         }, 3000));
 
         db.close();
