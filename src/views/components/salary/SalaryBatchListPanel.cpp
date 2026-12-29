@@ -17,6 +17,7 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QTextStream>
 #include <QVBoxLayout>
@@ -174,9 +175,16 @@ void SalaryBatchListPanel::onImportCsv() {
     QString targetBranchId;
     if (!ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) return;
 
-    const QString path = QFileDialog::getOpenFileName(this, u"Pilih File Excel Gaji Karyawan"_s, QString(),
-                                                      u"Excel Files (*.xlsx *.xls)"_s);
+    const QString initDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QString path = QFileDialog::getOpenFileName(
+        this, u"Pilih File Excel Gaji Karyawan"_s, initDir, u"Excel Files (*.xlsx *.xls);;All Files (*)"_s, nullptr,
+        QFileDialog::DontUseNativeDialog);
     if (path.isEmpty()) return;
+    if (!path.endsWith(u".xlsx"_s, Qt::CaseInsensitive) && !path.endsWith(u".xls"_s, Qt::CaseInsensitive)) {
+        FramelessModalDialog::notice(u"Format Tidak Didukung"_s, u"Pilih file Excel berformat .xlsx atau .xls."_s, mode_,
+                                     this);
+        return;
+    }
 
     CsvImportPreviewDialog dlg(targetCorpId, targetBranchId, path, mode_, this);
     if (dlg.exec() != QDialog::Accepted) return;
