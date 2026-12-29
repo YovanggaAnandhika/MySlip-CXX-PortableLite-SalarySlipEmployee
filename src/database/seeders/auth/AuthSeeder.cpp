@@ -20,21 +20,19 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
         const char* desc;
     };
     const PermSeed perms[] = {
-        // Wildcards
-        {"WILDCARD", "*", "Akses Penuh (Wildcard Global)",
+        // Akses bertingkat (root & per modul/sub-modul)
+        {"SYSTEM", "*", "Akses Penuh Semua Modul",
          "Mengizinkan seluruh modul, sub-modul, dan semua aksi termasuk hapus semua data"},
-        {"WILDCARD", "salary.*", "Wildcard Modul Gaji",
-         "Akses penuh ke seluruh sub-modul dan aksi Data Gaji (lihat, import, PDF, email, hapus)"},
-        {"WILDCARD", "auth.*", "Wildcard Modul Akun & Keamanan",
-         "Akses penuh ke sub-modul Karyawan & Akun, Role & Permission, serta Sesi Login"},
-        {"WILDCARD", "master.*", "Wildcard Modul Master Data",
-         "Akses penuh ke seluruh sub-modul Master (Perusahaan, Cabang, Org, Komponen, Pajak, Excel)"},
-        {"WILDCARD", "smtp.*", "Wildcard Modul SMTP",
-         "Akses penuh ke sub-modul Konfigurasi SMTP dan pengiriman uji coba"},
-        {"WILDCARD", "system.*", "Wildcard Administrasi Sistem",
-         "Akses penuh aksi tingkat sistem termasuk hapus massal dan sinkronisasi"},
+        {"SYSTEM", "system.*", "Semua Aksi Sistem",
+         "Akses penuh aksi tingkat sistem termasuk hapus semua data"},
+        {"SYSTEM", "system.delete_all", "Hapus Semua Data Tabel",
+         "Menampilkan aksi klik kanan Hapus Semua Data dengan konfirmasi di seluruh modul"},
 
         // Modul Data Gaji & Sub-modul
+        {"SALARY", "salary.*", "Semua Aksi Data Gaji",
+         "Akses penuh ke seluruh sub-modul dan aksi Data Gaji (lihat, import, PDF, email, hapus)"},
+        {"SALARY", "salary.pdf.*", "Semua Aksi Slip PDF",
+         "Akses penuh pratinjau dan unduh slip gaji PDF"},
         {"SALARY", "salary.view", "Lihat Data Gaji", "Melihat daftar batch dan rincian gaji karyawan"},
         {"SALARY", "salary.import", "Import Excel Gaji", "Mengunggah dan memparsing file .xlsx/.xls gaji bulanan"},
         {"SALARY", "salary.delete", "Hapus Batch Gaji", "Menghapus satu batch gaji beserta rincian slipnya"},
@@ -44,6 +42,12 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
         {"SALARY", "salary.email.send", "Kirim Slip Email", "Mengirim slip gaji PDF ke email karyawan via SMTP"},
 
         // Modul Akun, Role & Sesi (Sub-modul)
+        {"AUTH", "auth.*", "Semua Aksi Akun & Keamanan",
+         "Akses penuh ke sub-modul Karyawan & Akun, Role & Permission, serta Sesi Login"},
+        {"AUTH", "auth.account.*", "Semua Aksi Akun Karyawan",
+         "Akses penuh lihat, tambah, ubah, dan hapus akun karyawan"},
+        {"AUTH", "auth.role.*", "Semua Aksi Role & Permission",
+         "Akses penuh melihat dan mengelola role serta daftar permission"},
         {"AUTH", "master.account.manage", "Kelola Akun & Role", "Akses penuh manajemen akun, role, dan permission"},
         {"AUTH", "auth.account.view", "Lihat Daftar Akun", "Melihat daftar karyawan dan akun login"},
         {"AUTH", "auth.account.create", "Tambah Akun Karyawan", "Membuat akun karyawan baru"},
@@ -56,6 +60,8 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
         {"AUTH", "auth.session.revoke", "Putuskan Sesi Login", "Menghapus atau mencabut sesi login aktif"},
 
         // Modul Master Data (Sub-modul)
+        {"MASTER", "master.*", "Semua Aksi Master Data",
+         "Akses penuh ke seluruh sub-modul Master (Perusahaan, Cabang, Org, Komponen, Pajak, Excel)"},
         {"MASTER", "master.org.manage", "Kelola Semua Master Data",
          "Mengelola Perusahaan, Cabang, Dept, Divisi, Jabatan, Komponen, Pajak, & Kolom Excel"},
         {"MASTER", "master.corp.manage", "Sub-modul Perusahaan", "Kelola data perusahaan (corporations)"},
@@ -67,11 +73,11 @@ DbResult AuthSeeder::seed(const QString& corpId, const QString& branchId) {
         {"MASTER", "master.tax.manage", "Sub-modul Pajak (PPN/PPh)", "Kelola konfigurasi tarif pajak"},
         {"MASTER", "master.csv_mapping.manage", "Sub-modul Mapping Excel", "Kelola mapping header kolom import Excel"},
 
-        // Modul SMTP & Sistem
+        // Modul SMTP
+        {"SMTP", "smtp.*", "Semua Aksi Konfigurasi SMTP",
+         "Akses penuh ke sub-modul Konfigurasi SMTP dan pengiriman uji coba"},
         {"SMTP", "config.smtp.manage", "Kelola Konfigurasi SMTP", "Mengelola profil SMTP pengirim email slip gaji"},
         {"SMTP", "smtp.test.send", "Uji Kirim Email SMTP", "Mengirim email uji coba koneksi SMTP"},
-        {"SYSTEM", "system.delete_all", "Hapus Semua Data Tabel",
-         "Menampilkan aksi klik kanan Hapus Semua Data dengan konfirmasi di seluruh modul"},
     };
 
     for (const auto& p : perms) {
