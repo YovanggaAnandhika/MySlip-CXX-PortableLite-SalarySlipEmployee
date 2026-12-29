@@ -173,11 +173,6 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
 
         QPushButton#SidebarNavBtn { background: transparent; border: none; border-radius: 8px; padding: 0px; text-align: left; }
         QPushButton#SidebarNavBtn:hover { background-color: __SURFACE_HOVER__; }
-        QPushButton#SidebarNavBtn[active="true"] { background-color: __NAV_ACTIVE_BG__; }
-        QPushButton#SidebarNavBtn[active="true"] QLabel#NavTitle { color: __NAV_ACTIVE_FG__; font-weight: 700; }
-        QPushButton#SidebarNavBtn[active="true"] QLabel#NavDesc { color: __NAV_ACTIVE_FG__; }
-        QLabel#NavTitle { font-size: 13px; font-weight: 600; color: __TEXT_PRIMARY__; }
-        QLabel#NavDesc { font-size: 10.5px; font-weight: 500; color: __TEXT_SECONDARY__; }
 
         QWidget#SubTabWrap { background-color: __SURFACE__; border-bottom: 1px solid __BORDER__; }
         QTabBar#SubTabBar { background: transparent; border: none; }
@@ -205,8 +200,10 @@ QString SalaryTheme::buildStylesheet(ThemeMode mode) {
 
         QTabWidget#WorkspaceTabs::pane { border: none; background-color: __BG_PRIMARY__; }
         QTabWidget#WorkspaceTabs > QTabBar { background-color: __BG_SECONDARY__; border-bottom: 1px solid __BORDER__; }
+        QTabWidget#WorkspaceTabs > QTabBar::scroller { width: 0px; }
+        QTabWidget#WorkspaceTabs > QTabBar::tear { width: 0px; border: none; }
         QTabWidget#WorkspaceTabs > QTabBar::tab {
-            background-color: __BG_SECONDARY__; color: __TEXT_SECONDARY__; margin: 0px; min-width: 120px;
+            background-color: __BG_SECONDARY__; color: __TEXT_SECONDARY__; margin: 0px; min-width: 110px; max-width: 210px;
             padding: 9px 14px 9px 16px; border: none; border-right: 1px solid __BORDER__;
             font-weight: 600; font-size: 12.5px;
         }

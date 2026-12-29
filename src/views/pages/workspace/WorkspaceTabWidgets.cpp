@@ -114,9 +114,9 @@ WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QTabWidget(parent) {
     setTabsClosable(false);
     setMovable(true);
     setDocumentMode(true);
-    bar_->setElideMode(Qt::ElideNone);
+    bar_->setElideMode(Qt::ElideRight);
     bar_->setExpanding(false);
-    bar_->setUsesScrollButtons(true);
+    bar_->setUsesScrollButtons(false);
 }
 
 void WorkspaceTabWidget::setThemeMode(ThemeMode mode) {

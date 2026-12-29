@@ -45,6 +45,7 @@ private:
     void updateClock();
     void updateTelemetry();
     void applyHeaderVisuals();
+    void applySidebarVisuals();
     void openTenantSwitcher();
     void applyTenantContext(const QString& corpId, const QString& corpName, const QString& branchId,
                             const QString& branchName);
@@ -63,6 +64,7 @@ private:
     QString activeCorpName_;
     QString activeBranchName_;
     bool sidebarCollapsed_{false};
+    int activeNavIdx_{-1};
 
     QWidget* headerBar_{nullptr};
     QWidget* headerBrandArea_{nullptr};

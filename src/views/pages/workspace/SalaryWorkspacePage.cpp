@@ -419,7 +419,7 @@ void SalaryWorkspacePage::setupSidebar() {
     sidebar_ = new QWidget(bodySplitter_);
     sidebar_->setObjectName(u"WorkspaceSidebar"_s);
     sidebar_->setAttribute(Qt::WA_StyledBackground, true);
-    sidebar_->setFixedWidth(246);
+    sidebar_->setFixedWidth(256);
 
     auto* outerSide = new QVBoxLayout(sidebar_);
     outerSide->setContentsMargins(0, 0, 0, 0);
@@ -497,7 +497,7 @@ void SalaryWorkspacePage::setupSidebar() {
     addNav(3, u"Sesi Login"_s, u"Monitoring sesi aktif"_s, MK::Clock, u"master.account.manage"_s);
 
     addGroup(u"MASTER"_s);
-    addNav(4, u"Master"_s, u"Organisasi, komponen, pajak & CSV"_s, MK::OrgTree, u"master.org.manage"_s);
+    addNav(4, u"Master"_s, u"Organisasi, pajak & CSV"_s, MK::OrgTree, u"master.org.manage"_s);
 
     addGroup(u"PENGATURAN EMAIL"_s);
     addNav(5, u"Konfigurasi SMTP"_s, u"Server pengirim slip PDF"_s, MK::Mail, u"config.smtp.manage"_s);
@@ -505,6 +505,7 @@ void SalaryWorkspacePage::setupSidebar() {
     vl->addStretch(1);
     scroll->setWidget(inner);
     outerSide->addWidget(scroll);
+    applySidebarVisuals();
 }
 
 void SalaryWorkspacePage::setupTabWorkspace() {
@@ -528,19 +529,8 @@ void SalaryWorkspacePage::setupTabWorkspace() {
                 activeMod = k.section(':', 1, 1).toInt();
             }
         }
-        const auto c = SalaryTheme::colors(mode_);
-        const QColor activeIconCol = (mode_ == ThemeMode::Dark) ? QColor(u"#111318"_s) : c.accentHover;
-        for (auto* btn : navButtons_) {
-            const bool isActive = (btn->property("moduleIdx").toInt() == activeMod);
-            btn->setProperty("active", isActive);
-            btn->style()->unpolish(btn);
-            btn->style()->polish(btn);
-            if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
-                const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
-                iconLbl->setPixmap(
-                    ui_utils::makeMenuIcon(kind, isActive ? activeIconCol : c.textSecondary).pixmap(16, 16));
-            }
-        }
+        activeNavIdx_ = activeMod;
+        applySidebarVisuals();
     });
 
     rLayout->addWidget(tabWidget_, 1);
@@ -579,7 +569,7 @@ void SalaryWorkspacePage::setupFooterBar() {
 void SalaryWorkspacePage::setSidebarCollapsed(bool collapsed) {
     sidebarCollapsed_ = collapsed;
     if (sidebar_) {
-        sidebar_->setFixedWidth(sidebarCollapsed_ ? 0 : 246);
+        sidebar_->setFixedWidth(sidebarCollapsed_ ? 0 : 256);
         sidebar_->setVisible(!sidebarCollapsed_);
     }
     updateHeaderBrandAreaWidth();
@@ -602,7 +592,7 @@ void SalaryWorkspacePage::updateHeaderBrandAreaWidth() {
             gl->setContentsMargins(sidebarCollapsed_ ? 14 : 16, 8, 16, 8);
         }
     }
-    headerBrandArea_->setFixedWidth(sidebarCollapsed_ ? 70 : (246 - 16));
+    headerBrandArea_->setFixedWidth(sidebarCollapsed_ ? 70 : (256 - 16));
 }
 
 void SalaryWorkspacePage::updateClock() {
@@ -687,6 +677,43 @@ void SalaryWorkspacePage::applyHeaderVisuals() {
     updateTelemetry();
 }
 
+void SalaryWorkspacePage::applySidebarVisuals() {
+    const auto c = SalaryTheme::colors(mode_);
+    const bool isDark = (mode_ == ThemeMode::Dark);
+    const QColor activeBg = isDark ? QColor(u"#F5F5F5"_s) : QColor(u"#DBEAFE"_s);
+    const QColor activeTitleFg = isDark ? QColor(u"#111318"_s) : QColor(u"#1D4ED8"_s);
+    const QColor activeDescFg = isDark ? QColor(u"#3F3F46"_s) : QColor(u"#1E40AF"_s);
+
+    for (auto* btn : navButtons_) {
+        const bool isActive = (btn->property("moduleIdx").toInt() == activeNavIdx_);
+        if (isActive) {
+            btn->setStyleSheet(
+                u"QPushButton#SidebarNavBtn { border: none; border-radius: 8px; padding: 0px; text-align: left; "
+                "background-color: %1; }"_s.arg(activeBg.name()));
+        } else {
+            btn->setStyleSheet(
+                u"QPushButton#SidebarNavBtn { border: none; border-radius: 8px; padding: 0px; text-align: left; "
+                "background-color: transparent; }"
+                "QPushButton#SidebarNavBtn:hover { background-color: %1; }"_s.arg(c.surfaceHover.name()));
+        }
+        if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
+            const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
+            iconLbl->setPixmap(
+                ui_utils::makeMenuIcon(kind, isActive ? activeTitleFg : c.textSecondary).pixmap(16, 16));
+        }
+        if (auto* tLbl = btn->findChild<QLabel*>(u"NavTitle"_s)) {
+            tLbl->setStyleSheet(u"font-size: 13px; font-weight: %1; color: %2; background: transparent; border: none;"_s
+                                    .arg(isActive ? 700 : 600)
+                                    .arg((isActive ? activeTitleFg : c.textPrimary).name()));
+        }
+        if (auto* dLbl = btn->findChild<QLabel*>(u"NavDesc"_s)) {
+            dLbl->setStyleSheet(
+                u"font-size: 10.5px; font-weight: 500; color: %1; background: transparent; border: none;"_s
+                    .arg((isActive ? activeDescFg : c.textSecondary).name()));
+        }
+    }
+}
+
 void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
     mode_ = mode;
     if (tabWidget_) tabWidget_->setThemeMode(mode_);
@@ -694,15 +721,7 @@ void SalaryWorkspacePage::setThemeMode(ThemeMode mode) {
         tb->setIconKind(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon);
         tb->applyTheme(mode_);
     }
-    const auto c = SalaryTheme::colors(mode_);
-    const QColor activeIconCol = (mode_ == ThemeMode::Dark) ? QColor(u"#111318"_s) : c.accentHover;
-    for (auto* btn : navButtons_) {
-        const bool isActive = btn->property("active").toBool();
-        if (auto* iconLbl = btn->findChild<QLabel*>(u"SidebarItemIcon"_s)) {
-            const auto kind = static_cast<ui_utils::MenuIconKind>(iconLbl->property("iconKind").toInt());
-            iconLbl->setPixmap(ui_utils::makeMenuIcon(kind, isActive ? activeIconCol : c.textSecondary).pixmap(16, 16));
-        }
-    }
+    applySidebarVisuals();
     applyHeaderVisuals();
     if (tabWidget_) {
         for (int i = 0; i < tabWidget_->count(); ++i) {
