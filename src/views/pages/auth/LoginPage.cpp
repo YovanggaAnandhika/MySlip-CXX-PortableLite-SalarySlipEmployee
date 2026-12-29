@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QVBoxLayout>
 
 using namespace Qt::StringLiterals;
@@ -48,44 +49,61 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     auto* formContainer = new QWidget(this);
     formContainer->setObjectName(u"LoginFormContainer"_s);
     formContainer->setStyleSheet(u"QWidget#LoginFormContainer { background: transparent; border: none; }"_s);
-    formContainer->setFixedWidth(360);
+    formContainer->setFixedWidth(410);
     auto* cardLayout = new QVBoxLayout(formContainer);
     cardLayout->setContentsMargins(0, 0, 0, 0);
-    cardLayout->setSpacing(12);
+    cardLayout->setSpacing(10);
 
     auto* brandLbl = new QLabel(QStringLiteral(SALARYREPORT_BRAND_UPPER), formContainer);
-    brandLbl->setStyleSheet(u"font-size: 24px; font-weight: 800; letter-spacing: 1.5px; background: transparent;"_s);
-    auto* subLbl = new QLabel(u"Masuk ke akun Anda"_s, formContainer);
+    brandLbl->setAlignment(Qt::AlignCenter);
+    brandLbl->setStyleSheet(u"font-size: 26px; font-weight: 900; letter-spacing: 2px; background: transparent;"_s);
+    auto* subLbl = new QLabel(u"Payroll & Encrypted Slip Distribution Terminal"_s, formContainer);
     subLbl->setObjectName(u"MutedLbl"_s);
+    subLbl->setAlignment(Qt::AlignCenter);
+    subLbl->setStyleSheet(u"font-size: 12.5px; font-weight: 500;"_s);
     cardLayout->addWidget(brandLbl);
     cardLayout->addWidget(subLbl);
-    cardLayout->addSpacing(10);
+    cardLayout->addSpacing(16);
 
-    cardLayout->addWidget(new QLabel(u"Username atau Email"_s, formContainer));
+    auto* userLbl = new QLabel(u"USERNAME ATAU EMAIL"_s, formContainer);
+    userLbl->setObjectName(u"FormFieldLabel"_s);
+    cardLayout->addWidget(userLbl);
+
     usernameEdit_ = new QLineEdit(formContainer);
-    usernameEdit_->setMinimumHeight(40);
+    usernameEdit_->setMinimumHeight(46);
+    usernameEdit_->setClearButtonEnabled(true);
     usernameEdit_->setPlaceholderText(u"admin / email@perusahaan.co.id"_s);
+    usernameEdit_->setStyleSheet(u"font-size: 13.5px; padding: 0px 14px; border-radius: 10px;"_s);
+    connect(usernameEdit_, &QLineEdit::returnPressed, this, [this]() { passwordEdit_->setFocus(); });
     cardLayout->addWidget(usernameEdit_);
 
-    cardLayout->addWidget(new QLabel(u"Password"_s, formContainer));
+    cardLayout->addSpacing(4);
+    auto* passLbl = new QLabel(u"PASSWORD"_s, formContainer);
+    passLbl->setObjectName(u"FormFieldLabel"_s);
+    cardLayout->addWidget(passLbl);
+
     passwordEdit_ = new QLineEdit(formContainer);
-    passwordEdit_->setMinimumHeight(40);
+    passwordEdit_->setMinimumHeight(46);
     passwordEdit_->setPlaceholderText(u"Masukkan password..."_s);
+    passwordEdit_->setStyleSheet(u"font-size: 13.5px; padding: 0px 14px; border-radius: 10px;"_s);
     attachPasswordToggle(passwordEdit_);
     connect(passwordEdit_, &QLineEdit::returnPressed, this, &LoginPage::onLoginClicked);
     cardLayout->addWidget(passwordEdit_);
 
     errorLbl_ = new QLabel(formContainer);
     errorLbl_->setWordWrap(true);
-    errorLbl_->setStyleSheet(u"color: #EF4444; font-weight: 600; background: transparent;"_s);
+    errorLbl_->setAlignment(Qt::AlignCenter);
+    errorLbl_->setStyleSheet(u"color: #EF4444; font-size: 12.5px; font-weight: 600; background: transparent;"_s);
     errorLbl_->hide();
     cardLayout->addWidget(errorLbl_);
 
-    cardLayout->addSpacing(6);
+    cardLayout->addSpacing(10);
     loginBtn_ = new QPushButton(u"Masuk"_s, formContainer);
     loginBtn_->setObjectName(u"PrimaryBtn"_s);
-    loginBtn_->setMinimumHeight(42);
+    loginBtn_->setMinimumHeight(46);
     loginBtn_->setCursor(Qt::PointingHandCursor);
+    loginBtn_->setStyleSheet(
+        u"QPushButton#PrimaryBtn { border-radius: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.4px; }"_s);
     connect(loginBtn_, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
     cardLayout->addWidget(loginBtn_);
 
@@ -98,7 +116,17 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     root->addStretch(1);
 
     drawer_ = new LocalConfigDrawer(mode_, this);
-    connect(configBtn_, &QPushButton::clicked, drawer_, &LocalConfigDrawer::openDrawer);
+    auto toggleDrawer = [this]() {
+        if (drawer_->isOpen()) {
+            drawer_->closeDrawer();
+        } else {
+            drawer_->openDrawer();
+        }
+    };
+    connect(configBtn_, &QPushButton::clicked, this, toggleDrawer);
+    auto* f6 = new QShortcut(QKeySequence(Qt::Key_F6), this);
+    f6->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(f6, &QShortcut::activated, this, toggleDrawer);
     connect(drawer_, &LocalConfigDrawer::databaseReady, this, &LoginPage::refreshDbStatus);
 
     refreshDbStatus();
