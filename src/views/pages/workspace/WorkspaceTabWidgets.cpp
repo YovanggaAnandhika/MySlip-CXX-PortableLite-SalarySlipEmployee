@@ -12,6 +12,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyleOptionTab>
+#include <QSvgRenderer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -108,41 +109,39 @@ void WorkspaceTabBar::paintTab(QPainter& painter, int index) {
     }
 }
 
-WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QString&)>& openFn, QWidget* parent)
+WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QString&)>&, QWidget* parent)
     : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setAlignment(Qt::AlignCenter);
-    layout->setSpacing(10);
+    layout->setSpacing(8);
+
+    auto* logoLbl = new QLabel(this);
+    logoLbl->setFixedSize(48, 48);
+    logoLbl->setAlignment(Qt::AlignCenter);
+    logoLbl->setStyleSheet(u"background: transparent; border: none;"_s);
+    {
+        QPixmap pm(96, 96);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        QSvgRenderer renderer(u":/icons/app_logo.svg"_s);
+        renderer.render(&p, QRectF(0, 0, 96, 96));
+        pm.setDevicePixelRatio(2.0);
+        logoLbl->setPixmap(pm);
+    }
 
     auto* title = new QLabel(u"Selamat Datang di %1"_s.arg(QStringLiteral(SALARYREPORT_APP_NAME)), this);
-    title->setStyleSheet(u"font-size: 20px; font-weight: 800;"_s);
+    title->setStyleSheet(u"font-size: 18px; font-weight: 700;"_s);
     title->setAlignment(Qt::AlignCenter);
 
-    auto* sub = new QLabel(u"Pilih modul di sidebar kiri atau buka cepat dari pintasan di bawah:"_s, this);
+    auto* sub = new QLabel(u"Pilih menu di sidebar untuk mulai bekerja."_s, this);
     sub->setObjectName(u"MutedLbl"_s);
     sub->setAlignment(Qt::AlignCenter);
+    sub->setStyleSheet(u"font-size: 13px;"_s);
 
-    auto* btnRow = new QHBoxLayout();
-    btnRow->setSpacing(10);
-    auto* btnSalary = new QPushButton(u"Data Gaji"_s, this);
-    btnSalary->setObjectName(u"PrimaryBtn"_s);
-    auto* btnAccounts = new QPushButton(u"Karyawan && Akun"_s, this);
-    auto* btnMaster = new QPushButton(u"Master Data"_s, this);
-    auto* btnSmtp = new QPushButton(u"Konfigurasi SMTP"_s, this);
-
-    connect(btnSalary, &QPushButton::clicked, this, [openFn]() { openFn(0, u"Data Gaji"_s); });
-    connect(btnAccounts, &QPushButton::clicked, this, [openFn]() { openFn(1, u"Karyawan && Akun"_s); });
-    connect(btnMaster, &QPushButton::clicked, this, [openFn]() { openFn(4, u"Master"_s); });
-    connect(btnSmtp, &QPushButton::clicked, this, [openFn]() { openFn(5, u"Konfigurasi SMTP"_s); });
-
-    btnRow->addWidget(btnSalary);
-    btnRow->addWidget(btnAccounts);
-    btnRow->addWidget(btnMaster);
-    btnRow->addWidget(btnSmtp);
-
+    layout->addWidget(logoLbl, 0, Qt::AlignCenter);
+    layout->addSpacing(4);
     layout->addWidget(title);
     layout->addWidget(sub);
-    layout->addLayout(btnRow);
 }
 
 WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QWidget(parent) {
