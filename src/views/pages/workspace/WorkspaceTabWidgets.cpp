@@ -1,13 +1,17 @@
 #include "views/pages/workspace/WorkspaceTabWidgets.h"
 
 #include <QCursor>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QStackedWidget>
 #include <QStyleOptionTab>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -58,8 +62,6 @@ void WorkspaceTabBar::paintTab(QPainter& painter, int index) {
         labelRect.setRight(qMin(labelRect.right(), rb->geometry().left() - 6));
     }
 
-    QStyleOptionTab option;
-    initStyleOption(&option, index);
     const QColor fg = selected ? colors_.textPrimary : colors_.textSecondary;
     QFont tabFont = font();
     tabFont.setWeight(selected ? QFont::Bold : QFont::DemiBold);
@@ -113,48 +115,123 @@ WorkspaceEmptyState::WorkspaceEmptyState(const std::function<void(int, const QSt
     layout->addLayout(btnRow);
 }
 
-WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QTabWidget(parent) {
+WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QWidget(parent) {
     setObjectName(u"WorkspaceTabs"_s);
-    bar_ = new WorkspaceTabBar(this);
-    setTabBar(bar_);
-    setTabsClosable(false);
-    setMovable(true);
-    setDocumentMode(true);
-    bar_->setElideMode(Qt::ElideNone);
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    tabScroll_ = new QScrollArea(this);
+    tabScroll_->setFrameShape(QFrame::NoFrame);
+    tabScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tabScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tabScroll_->setWidgetResizable(false);
+    tabScroll_->setFixedHeight(37);
+    tabScroll_->setStyleSheet(u"QScrollArea { background: transparent; border: none; }"_s);
+
+    bar_ = new WorkspaceTabBar(tabScroll_);
+    bar_->setObjectName(u"WorkspaceTabBar"_s);
+    bar_->setDrawBase(false);
+    bar_->setMovable(true);
     bar_->setExpanding(false);
-    bar_->setUsesScrollButtons(true);
-    bar_->installEventFilter(new TabWheelScrollFilter(bar_));
-}
+    bar_->setElideMode(Qt::ElideNone);
+    bar_->setUsesScrollButtons(false);
+    bar_->setFixedHeight(37);
+    bar_->setStyleSheet(
+        u"QTabBar::tab { min-width: 110px; padding: 9px 14px 9px 16px; border: none; font-size: 12.5px; }"_s);
 
-TabWheelScrollFilter::TabWheelScrollFilter(QTabBar* bar) : QObject(bar), bar_(bar) {}
+    tabScroll_->setWidget(bar_);
+    tabScroll_->viewport()->installEventFilter(new TabWheelScrollFilter(tabScroll_));
+    bar_->installEventFilter(new TabWheelScrollFilter(tabScroll_));
 
-bool TabWheelScrollFilter::eventFilter(QObject*, QEvent* event) {
-    if (event->type() == QEvent::Wheel && bar_) {
-        auto* we = static_cast<QWheelEvent*>(event);
-        const int dx = we->angleDelta().x();
-        const int dy = we->angleDelta().y();
-        const int delta = (qAbs(dx) > qAbs(dy)) ? dx : dy;
-        if (delta != 0) {
-            const auto btns = bar_->findChildren<QToolButton*>();
-            if (btns.size() >= 2) {
-                QToolButton* target = (delta > 0) ? btns[0] : btns[1];
-                if (target && target->isEnabled()) {
-                    target->click();
-                }
+    stack_ = new QStackedWidget(this);
+
+    root->addWidget(tabScroll_);
+    root->addWidget(stack_, 1);
+
+    connect(bar_, &QTabBar::currentChanged, this, [this](int idx) {
+        if (idx >= 0 && idx < stack_->count()) {
+            stack_->setCurrentIndex(idx);
+            const QRect tr = bar_->tabRect(idx);
+            if (tr.isValid()) {
+                tabScroll_->ensureVisible(tr.center().x(), tr.center().y(), 48, 0);
             }
         }
-        return true;
+        emit currentChanged(idx);
+    });
+
+    connect(bar_, &QTabBar::tabMoved, this, [this](int from, int to) {
+        if (from == to || from < 0 || to < 0 || from >= stack_->count() || to >= stack_->count()) return;
+        const QSignalBlocker blocker(stack_);
+        QWidget* w = stack_->widget(from);
+        stack_->removeWidget(w);
+        stack_->insertWidget(to, w);
+        stack_->setCurrentIndex(bar_->currentIndex());
+    });
+}
+
+int WorkspaceTabWidget::addTab(QWidget* page, const QString& label) {
+    if (!page) return -1;
+    const int idx = stack_->addWidget(page);
+    {
+        const QSignalBlocker blocker(bar_);
+        bar_->insertTab(idx, label);
     }
-    return false;
+    syncTabBarWidth();
+    return idx;
+}
+
+void WorkspaceTabWidget::removeTab(int index) {
+    if (index < 0 || index >= stack_->count()) return;
+    QWidget* w = stack_->widget(index);
+    stack_->removeWidget(w);
+    bar_->removeTab(index);
+    syncTabBarWidth();
+    if (bar_->count() > 0 && bar_->currentIndex() >= 0) {
+        stack_->setCurrentIndex(bar_->currentIndex());
+    }
+    emit currentChanged(bar_->currentIndex());
+}
+
+int WorkspaceTabWidget::count() const {
+    return stack_->count();
+}
+
+int WorkspaceTabWidget::currentIndex() const {
+    return bar_->currentIndex();
+}
+
+void WorkspaceTabWidget::setCurrentIndex(int index) {
+    if (index < 0 || index >= stack_->count()) return;
+    bar_->setCurrentIndex(index);
+    stack_->setCurrentIndex(index);
+    const QRect tr = bar_->tabRect(index);
+    if (tr.isValid()) {
+        tabScroll_->ensureVisible(tr.center().x(), tr.center().y(), 48, 0);
+    }
+}
+
+QWidget* WorkspaceTabWidget::widget(int index) const {
+    return stack_->widget(index);
+}
+
+int WorkspaceTabWidget::indexOf(QWidget* page) const {
+    return stack_->indexOf(page);
 }
 
 void WorkspaceTabWidget::setThemeMode(ThemeMode mode) {
-    if (bar_) bar_->setThemeColors(SalaryTheme::colors(mode));
+    colors_ = SalaryTheme::colors(mode);
+    if (bar_) bar_->setThemeColors(colors_);
+    if (tabScroll_) {
+        tabScroll_->setStyleSheet(u"QScrollArea { background-color: %1; border-bottom: 1px solid %2; }"_s.arg(
+            colors_.bgSecondary.name(), colors_.border.name()));
+    }
 }
 
 void WorkspaceTabWidget::setEmptyOverlay(QWidget* overlay) {
     emptyOverlay_ = overlay;
     if (emptyOverlay_) {
+        emptyOverlay_->setParent(this);
         emptyOverlay_->setGeometry(rect());
         emptyOverlay_->setVisible(isEmpty_);
     }
@@ -169,10 +246,45 @@ void WorkspaceTabWidget::setEmptyState(bool empty) {
 }
 
 void WorkspaceTabWidget::resizeEvent(QResizeEvent* event) {
-    QTabWidget::resizeEvent(event);
+    QWidget::resizeEvent(event);
+    syncTabBarWidth();
     if (emptyOverlay_) {
         emptyOverlay_->setGeometry(rect());
+        if (emptyOverlay_->isVisible()) emptyOverlay_->raise();
     }
+}
+
+void WorkspaceTabWidget::syncTabBarWidth() {
+    if (!bar_ || !tabScroll_) return;
+    const int contentW = bar_->sizeHint().width();
+    const int vpW = tabScroll_->viewport()->width();
+    bar_->setFixedWidth(qMax(contentW, vpW));
+}
+
+TabWheelScrollFilter::TabWheelScrollFilter(QScrollArea* scrollArea)
+    : QObject(scrollArea), scrollArea_(scrollArea) {}
+
+bool TabWheelScrollFilter::eventFilter(QObject*, QEvent* event) {
+    if (event->type() == QEvent::Wheel && scrollArea_) {
+        auto* we = static_cast<QWheelEvent*>(event);
+        QScrollBar* hBar = scrollArea_->horizontalScrollBar();
+        if (!hBar) return false;
+
+        const QPoint pix = we->pixelDelta();
+        int step = 0;
+        if (!pix.isNull()) {
+            step = (qAbs(pix.x()) >= qAbs(pix.y())) ? pix.x() : pix.y();
+        } else {
+            const QPoint ang = we->angleDelta();
+            const int raw = (qAbs(ang.x()) >= qAbs(ang.y())) ? ang.x() : ang.y();
+            step = qRound(raw * 0.4);
+        }
+        if (step != 0) {
+            hBar->setValue(hBar->value() - step);
+        }
+        return true;
+    }
+    return false;
 }
 
 } // namespace salaryreport::views

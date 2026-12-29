@@ -3,10 +3,12 @@
 #include "views/theme/SalaryTheme.h"
 
 #include <QTabBar>
-#include <QTabWidget>
+#include <QWidget>
 #include <functional>
 
 class QLabel;
+class QScrollArea;
+class QStackedWidget;
 
 namespace salaryreport::views {
 
@@ -30,33 +32,50 @@ public:
     explicit WorkspaceEmptyState(const std::function<void(int, const QString&)>& openFn, QWidget* parent = nullptr);
 };
 
-class WorkspaceTabWidget : public QTabWidget {
+class WorkspaceTabWidget : public QWidget {
     Q_OBJECT
 public:
     explicit WorkspaceTabWidget(QWidget* parent = nullptr);
+
+    int addTab(QWidget* page, const QString& label);
+    void removeTab(int index);
+    int count() const;
+    int currentIndex() const;
+    void setCurrentIndex(int index);
+    QWidget* widget(int index) const;
+    int indexOf(QWidget* page) const;
+    QTabBar* tabBar() const { return bar_; }
 
     void setThemeMode(ThemeMode mode);
     void setEmptyOverlay(QWidget* overlay);
     void setEmptyState(bool empty);
 
+signals:
+    void currentChanged(int index);
+
 protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void syncTabBarWidth();
+
+    QScrollArea* tabScroll_{nullptr};
     WorkspaceTabBar* bar_{nullptr};
+    QStackedWidget* stack_{nullptr};
     QWidget* emptyOverlay_{nullptr};
     bool isEmpty_{true};
+    ThemeColors colors_{SalaryTheme::colors(ThemeMode::Dark)};
 };
 
 class TabWheelScrollFilter final : public QObject {
 public:
-    explicit TabWheelScrollFilter(QTabBar* bar);
+    explicit TabWheelScrollFilter(QScrollArea* scrollArea);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    QTabBar* bar_{nullptr};
+    QScrollArea* scrollArea_{nullptr};
 };
 
 } // namespace salaryreport::views

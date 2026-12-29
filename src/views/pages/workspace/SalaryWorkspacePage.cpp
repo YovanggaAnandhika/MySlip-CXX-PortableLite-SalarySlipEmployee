@@ -520,7 +520,7 @@ void SalaryWorkspacePage::setupTabWorkspace() {
         new WorkspaceEmptyState([this](int idx, const QString& title) { openOrFocusModuleTab(idx, title); }, tabWidget_));
     tabWidget_->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tabWidget_->tabBar(), &QWidget::customContextMenuRequested, this, &SalaryWorkspacePage::showTabContextMenu);
-    connect(tabWidget_, &QTabWidget::currentChanged, this, [this](int idx) {
+    connect(tabWidget_, &WorkspaceTabWidget::currentChanged, this, [this](int idx) {
         tabWidget_->setEmptyState(idx < 0 || tabWidget_->count() == 0);
         int activeMod = -1;
         if (idx >= 0) {
