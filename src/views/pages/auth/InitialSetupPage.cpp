@@ -202,6 +202,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     p2Lay->addWidget(lblPass);
 
     dbPassEdit_ = new QLineEdit(box2);
+    dbPassEdit_->setObjectName(u"DbPassEdit"_s);
     dbPassEdit_->setFixedHeight(44);
     dbPassEdit_->setPlaceholderText(u"Minimal 4 karakter (wajib)"_s);
     attachPasswordToggle(dbPassEdit_);
@@ -245,6 +246,7 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     p2Lay->addWidget(lblConfirm);
 
     dbPassConfirmEdit_ = new QLineEdit(box2);
+    dbPassConfirmEdit_->setObjectName(u"DbPassConfirmEdit"_s);
     dbPassConfirmEdit_->setFixedHeight(44);
     dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
     attachPasswordToggle(dbPassConfirmEdit_);

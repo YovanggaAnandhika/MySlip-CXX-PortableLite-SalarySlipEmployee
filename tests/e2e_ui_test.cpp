@@ -163,15 +163,19 @@ private slots:
         QTest::keyClick(&setupPage, Qt::Key_Return);
         QCOMPARE(stepStack->currentIndex(), 1);
 
+        auto* passEdit = setupPage.findChild<QLineEdit*>(QStringLiteral("DbPassEdit"));
+        auto* confirmEdit = setupPage.findChild<QLineEdit*>(QStringLiteral("DbPassConfirmEdit"));
         auto* weakRow = setupPage.findChild<QWidget*>(QStringLiteral("WeakPassApproveRow"));
         auto* matchInd = setupPage.findChild<QWidget*>(QStringLiteral("PassMatchIndicator"));
+        QVERIFY(passEdit != nullptr);
+        QVERIFY(confirmEdit != nullptr);
         QVERIFY(weakRow != nullptr);
         QVERIFY(matchInd != nullptr);
-        edits[1]->setText(QStringLiteral("abcd"));
+        passEdit->setText(QStringLiteral("abcd"));
         QVERIFY(!weakRow->isHidden());
-        edits[1]->setText(QStringLiteral("MySlip@2026Strong!"));
+        passEdit->setText(QStringLiteral("MySlip@2026Strong!"));
         QVERIFY(weakRow->isHidden());
-        edits[2]->setText(QStringLiteral("MySlip@2026Strong!"));
+        confirmEdit->setText(QStringLiteral("MySlip@2026Strong!"));
         QVERIFY(!matchInd->isHidden());
 
         views::LocalConfigDrawer drawer(views::ThemeMode::Light);
