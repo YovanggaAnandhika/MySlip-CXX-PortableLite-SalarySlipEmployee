@@ -24,10 +24,12 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     setObjectName(u"LoginPage"_s);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 20, 28, 24);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
 
     // Top bar: minimalist icon-only buttons like Akuntaris (F7 Theme, F6 Local Config)
     auto* topBar = new QHBoxLayout();
+    topBar->setContentsMargins(28, 20, 28, 0);
     auto* themeBtn = new ModernIconButton(mode_ == ThemeMode::Dark ? IconKind::Sun : IconKind::Moon, u"F7"_s,
                                           u"Ganti Tema Light / Dark [F7]"_s, this);
     themeBtn->setObjectName(u"LoginThemeBtn"_s);
@@ -117,17 +119,6 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     errorLbl_->hide();
     cardLayout->addWidget(errorLbl_);
 
-    cardLayout->addSpacing(12);
-    loginBtn_ = new QPushButton(u"Masuk"_s, formContainer);
-    loginBtn_->setObjectName(u"PrimaryBtn"_s);
-    loginBtn_->setFixedHeight(50);
-    loginBtn_->setCursor(Qt::PointingHandCursor);
-    loginBtn_->setStyleSheet(
-        u"QPushButton#PrimaryBtn { min-height: 48px; max-height: 50px; border-radius: 10px; font-size: 14.5px; "
-        "font-weight: 700; letter-spacing: 0.4px; }"_s);
-    connect(loginBtn_, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
-    cardLayout->addWidget(loginBtn_);
-
     auto* centerRow = new QHBoxLayout();
     centerRow->addStretch(1);
     centerRow->addWidget(formContainer);
@@ -135,6 +126,17 @@ LoginPage::LoginPage(ThemeMode mode, QWidget* parent) : QWidget(parent), mode_(m
     root->addLayout(centerRow);
 
     root->addStretch(1);
+
+    loginBtn_ = new QPushButton(u"Masuk"_s, this);
+    loginBtn_->setObjectName(u"PrimaryBtn"_s);
+    loginBtn_->setFixedHeight(54);
+    loginBtn_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    loginBtn_->setCursor(Qt::PointingHandCursor);
+    loginBtn_->setStyleSheet(
+        u"QPushButton#PrimaryBtn { min-height: 54px; max-height: 54px; border: none; border-radius: 0px; "
+        "font-size: 14.5px; font-weight: 700; letter-spacing: 0.4px; }"_s);
+    connect(loginBtn_, &QPushButton::clicked, this, &LoginPage::onLoginClicked);
+    root->addWidget(loginBtn_);
 
     drawer_ = new LocalConfigDrawer(mode_, this);
     auto toggleDrawer = [this]() {
