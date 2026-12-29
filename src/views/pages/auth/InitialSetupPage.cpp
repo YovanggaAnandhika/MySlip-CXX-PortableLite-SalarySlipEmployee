@@ -229,7 +229,32 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     strLay->addWidget(strengthLbl_);
     p2Lay->addWidget(strengthWrap_);
 
-    // Modern toggle switch to approve weak / kurang kuat passphrase
+    auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, box2);
+    lblConfirm->setObjectName(u"FormFieldLabel"_s);
+    p2Lay->addWidget(lblConfirm);
+
+    dbPassConfirmEdit_ = new QLineEdit(box2);
+    dbPassConfirmEdit_->setObjectName(u"DbPassConfirmEdit"_s);
+    dbPassConfirmEdit_->setFixedHeight(44);
+    dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
+    attachPasswordToggle(dbPassConfirmEdit_);
+    p2Lay->addWidget(dbPassConfirmEdit_);
+
+    // Simple dot match indicator (unboxed)
+    matchIndicator_ = new QWidget(box2);
+    matchIndicator_->setObjectName(u"PassMatchIndicator"_s);
+    matchIndicator_->setVisible(false);
+    auto* matchLay = new QHBoxLayout(matchIndicator_);
+    matchLay->setContentsMargins(2, 2, 2, 2);
+    matchLay->setSpacing(8);
+    matchDot_ = new QWidget(matchIndicator_);
+    matchDot_->setFixedSize(8, 8);
+    matchLbl_ = new QLabel(matchIndicator_);
+    matchLay->addWidget(matchDot_);
+    matchLay->addWidget(matchLbl_, 1);
+    p2Lay->addWidget(matchIndicator_);
+
+    // Modern toggle switch to approve weak / kurang kuat passphrase (below second field)
     weakApproveRow_ = new QWidget(box2);
     weakApproveRow_->setObjectName(u"WeakPassApproveRow"_s);
     weakApproveRow_->setVisible(false);
@@ -243,32 +268,6 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     weakLay->addWidget(weakApproveSwitch_);
     weakLay->addWidget(weakLbl, 1);
     p2Lay->addWidget(weakApproveRow_);
-    p2Lay->addSpacing(4);
-
-    auto* lblConfirm = new QLabel(u"KONFIRMASI PASSPHRASE *"_s, box2);
-    lblConfirm->setObjectName(u"FormFieldLabel"_s);
-    p2Lay->addWidget(lblConfirm);
-
-    dbPassConfirmEdit_ = new QLineEdit(box2);
-    dbPassConfirmEdit_->setObjectName(u"DbPassConfirmEdit"_s);
-    dbPassConfirmEdit_->setFixedHeight(44);
-    dbPassConfirmEdit_->setPlaceholderText(u"Ulangi passphrase..."_s);
-    attachPasswordToggle(dbPassConfirmEdit_);
-    p2Lay->addWidget(dbPassConfirmEdit_);
-
-    // Modern green match indicator
-    matchIndicator_ = new QWidget(box2);
-    matchIndicator_->setObjectName(u"PassMatchIndicator"_s);
-    matchIndicator_->setVisible(false);
-    auto* matchLay = new QHBoxLayout(matchIndicator_);
-    matchLay->setContentsMargins(10, 6, 10, 6);
-    matchLay->setSpacing(8);
-    matchDot_ = new QWidget(matchIndicator_);
-    matchDot_->setFixedSize(8, 8);
-    matchLbl_ = new QLabel(matchIndicator_);
-    matchLay->addWidget(matchDot_);
-    matchLay->addWidget(matchLbl_, 1);
-    p2Lay->addWidget(matchIndicator_);
 
     connect(dbPassEdit_, &QLineEdit::textChanged, this, &InitialSetupPage::updatePasswordFeedback);
     connect(dbPassConfirmEdit_, &QLineEdit::textChanged, this, &InitialSetupPage::updatePasswordFeedback);
@@ -470,17 +469,13 @@ void InitialSetupPage::updatePasswordFeedback() {
         matchIndicator_->setVisible(false);
     } else if (pass == confirm) {
         matchIndicator_->setVisible(true);
-        matchIndicator_->setStyleSheet(
-            u"QWidget#PassMatchIndicator { background-color: rgba(22, 163, 74, 0.10); "
-            "border: 1px solid rgba(22, 163, 74, 0.35); border-radius: 6px; }"_s);
+        matchIndicator_->setStyleSheet(u"QWidget#PassMatchIndicator { background: transparent; border: none; }"_s);
         matchDot_->setStyleSheet(u"background-color: #16A34A; border-radius: 4px;"_s);
         matchLbl_->setText(u"Passphrase cocok"_s);
-        matchLbl_->setStyleSheet(u"color: #16A34A; font-size: 12px; font-weight: 700;"_s);
+        matchLbl_->setStyleSheet(u"color: #16A34A; font-size: 12px; font-weight: 600;"_s);
     } else {
         matchIndicator_->setVisible(true);
-        matchIndicator_->setStyleSheet(
-            u"QWidget#PassMatchIndicator { background-color: rgba(220, 38, 38, 0.08); "
-            "border: 1px solid rgba(220, 38, 38, 0.30); border-radius: 6px; }"_s);
+        matchIndicator_->setStyleSheet(u"QWidget#PassMatchIndicator { background: transparent; border: none; }"_s);
         matchDot_->setStyleSheet(u"background-color: #DC2626; border-radius: 4px;"_s);
         matchLbl_->setText(u"Passphrase belum sama"_s);
         matchLbl_->setStyleSheet(u"color: #DC2626; font-size: 12px; font-weight: 600;"_s);
