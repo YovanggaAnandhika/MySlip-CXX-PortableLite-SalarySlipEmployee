@@ -371,8 +371,8 @@ SuperAdminSeedDialog::SuperAdminSeedDialog(ThemeMode theme, QWidget* parent) : Q
     usernameEdit_ = new QLineEdit(body);
     usernameEdit_->setObjectName(u"SeedAdminUserEdit"_s);
     usernameEdit_->setFixedHeight(40);
-    usernameEdit_->setText(u"admin"_s);
-    usernameEdit_->setPlaceholderText(u"Contoh: admin"_s);
+    usernameEdit_->setText(u"superadmin"_s);
+    usernameEdit_->setPlaceholderText(u"Contoh: superadmin"_s);
     form->addWidget(usernameEdit_);
 
     auto* lblPass = new QLabel(u"PASSWORD SUPER ADMIN *"_s, body);
