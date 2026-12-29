@@ -36,6 +36,7 @@ public:
                const std::function<void(sqlite3_stmt*)>& rowCallback, QString* errorOut = nullptr);
 
     DbResult transaction(const std::function<DbResult()>& fn);
+    DbResult runWithoutOutbox(const std::function<DbResult()>& fn);
 
     static QString colText(sqlite3_stmt* stmt, int col);
     static int colInt(sqlite3_stmt* stmt, int col);

@@ -386,6 +386,33 @@ DbResult DatabaseManager::transaction(const std::function<DbResult()>& fn) {
     return {true, {}};
 }
 
+DbResult DatabaseManager::runWithoutOutbox(const std::function<DbResult()>& fn) {
+    QMutexLocker lock(&mutex_);
+    if (!db_) return {false, QStringLiteral("Database belum dibuka.")};
+
+    qint64 maxOutboxId = 0;
+    if (hasSyncOutboxTable()) {
+        query(QStringLiteral("SELECT COALESCE(MAX(id), 0) FROM sync_outbox;"), {},
+              [&](sqlite3_stmt* s) { maxOutboxId = sqlite3_column_int64(s, 0); });
+    }
+
+    const bool prevSuppress = suppressOutboxHook_;
+    suppressOutboxHook_ = true;
+    const DbResult res = transaction([&]() -> DbResult {
+        const DbResult inner = fn();
+        if (!inner.ok) return inner;
+        if (hasSyncOutboxTable()) {
+            // Remove any rows inserted by AFTER DELETE triggers during remote pull
+            execPrepared(QStringLiteral("DELETE FROM sync_outbox WHERE id > ?;"), {maxOutboxId});
+        }
+        return {true, {}};
+    });
+    pendingOutbox_.clear();
+    hasOutboxMutation_ = false;
+    suppressOutboxHook_ = prevSuppress;
+    return res;
+}
+
 QString DatabaseManager::colText(sqlite3_stmt* stmt, int col) {
     const unsigned char* txt = sqlite3_column_text(stmt, col);
     return txt ? QString::fromUtf8(reinterpret_cast<const char*>(txt)) : QString();

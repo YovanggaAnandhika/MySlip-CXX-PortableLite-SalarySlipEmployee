@@ -27,8 +27,8 @@ QByteArray base64UrlEncode(const QByteArray& raw) {
     return raw.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
 }
 
-HttpResponse performCurlPost(const QString& url, const QByteArray& body, const char* contentType,
-                             const QString& bearerToken) {
+HttpResponse performCurlRequest(const QString& url, const QByteArray& body, const char* contentType,
+                                const QString& bearerToken, bool isPost) {
     HttpResponse resp;
     CURL* curl = curl_easy_init();
     if (!curl) {
@@ -37,7 +37,9 @@ HttpResponse performCurlPost(const QString& url, const QByteArray& body, const c
     }
 
     struct curl_slist* headers = nullptr;
-    headers = curl_slist_append(headers, contentType);
+    if (contentType) {
+        headers = curl_slist_append(headers, contentType);
+    }
     QByteArray authHeader;
     if (!bearerToken.isEmpty()) {
         authHeader = ("Authorization: Bearer " + bearerToken).toUtf8();
@@ -46,10 +48,12 @@ HttpResponse performCurlPost(const QString& url, const QByteArray& body, const c
 
     const QByteArray urlUtf8 = url.toUtf8();
     curl_easy_setopt(curl, CURLOPT_URL, urlUtf8.constData());
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_POST, 1L);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.constData());
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+    if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    if (isPost) {
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.constData());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+    }
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curlWriteCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp.body);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
@@ -63,7 +67,7 @@ HttpResponse performCurlPost(const QString& url, const QByteArray& body, const c
     resp.txBytes = static_cast<quint64>(body.size());
     resp.rxBytes = static_cast<quint64>(resp.body.size());
 
-    curl_slist_free_all(headers);
+    if (headers) curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
     return resp;
 }
@@ -72,11 +76,15 @@ HttpResponse performCurlPost(const QString& url, const QByteArray& body, const c
 
 HttpResponse CurlFirestoreTransport::postJson(const QString& url, const QByteArray& jsonBody,
                                               const QString& bearerToken) {
-    return performCurlPost(url, jsonBody, "Content-Type: application/json; charset=utf-8", bearerToken);
+    return performCurlRequest(url, jsonBody, "Content-Type: application/json; charset=utf-8", bearerToken, true);
 }
 
 HttpResponse CurlFirestoreTransport::postForm(const QString& url, const QByteArray& formBody) {
-    return performCurlPost(url, formBody, "Content-Type: application/x-www-form-urlencoded", QString());
+    return performCurlRequest(url, formBody, "Content-Type: application/x-www-form-urlencoded", QString(), true);
+}
+
+HttpResponse CurlFirestoreTransport::getJson(const QString& url, const QString& bearerToken) {
+    return performCurlRequest(url, {}, nullptr, bearerToken, false);
 }
 
 QString FirestoreAuthClient::signJwtRs256(const FirestoreServiceAccount& sa, qint64 nowEpochSecs, QString* errOut) {

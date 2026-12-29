@@ -21,12 +21,14 @@ public:
     virtual ~IFirestoreTransport() = default;
     virtual HttpResponse postJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken) = 0;
     virtual HttpResponse postForm(const QString& url, const QByteArray& formBody) = 0;
+    virtual HttpResponse getJson(const QString& url, const QString& bearerToken) = 0;
 };
 
 class CurlFirestoreTransport final : public IFirestoreTransport {
 public:
     HttpResponse postJson(const QString& url, const QByteArray& jsonBody, const QString& bearerToken) override;
     HttpResponse postForm(const QString& url, const QByteArray& formBody) override;
+    HttpResponse getJson(const QString& url, const QString& bearerToken) override;
 };
 
 class FirestoreAuthClient {
