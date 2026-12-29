@@ -228,8 +228,8 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
         this,
         [corpId = corpId_, branchId = branchId_, outPath]() -> QString {
             QStringList headers;
-            QStringList sampleRow;
             const auto mappings = modules::master::MasterConfigRepository().listCsvMappings(corpId, branchId, u"Default"_s);
+            QVector<modules::master::CsvColumnMappingRecord> activeMaps;
             QSet<QString> seenHeaders;
             for (const auto& m : mappings) {
                 if (!m.isActive || m.excelColumnHeader.trimmed().isEmpty()) continue;
@@ -237,34 +237,66 @@ void SalaryBatchListPanel::onDownloadTemplateCsv() {
                 if (seenHeaders.contains(h.toLower())) continue;
                 seenHeaders.insert(h.toLower());
                 headers.append(h);
-
-                if (m.targetKey == u"row_no"_s) sampleRow.append(u"1"_s);
-                else if (m.targetKey == u"employee_code"_s) sampleRow.append(u"HGS-001"_s);
-                else if (m.targetKey == u"employee_name"_s) sampleRow.append(u"Nama Karyawan"_s);
-                else if (m.targetKey == u"division_name"_s) sampleRow.append(u"IT"_s);
-                else if (m.targetKey == u"employee_email"_s) sampleRow.append(u"karyawan@perusahaan.co.id"_s);
-                else if (m.targetKey == u"birth_date"_s) sampleRow.append(u"1990-01-15"_s);
-                else if (m.targetKey == u"attendance_days"_s) sampleRow.append(u"22"_s);
-                else sampleRow.append(u"0"_s);
+                activeMaps.append(m);
             }
 
-            if (headers.isEmpty()) {
+            struct SampleEmp {
+                QString code, name, div, email, birth;
+                qint64 gp, jab, hadirTunj, makan, pph, takeHome;
+            };
+            const QVector<SampleEmp> samples = {
+                {u"HGS-001"_s, u"Adi Pratama Wijaya"_s, u"IT"_s, u"hgs_001@hgs.co.id"_s, u"1988-01-01"_s, 5000000, 500000, 250000, 500000, 150000, 6100000},
+                {u"HGS-002"_s, u"Budi Santoso"_s, u"Finance"_s, u"hgs_002@hgs.co.id"_s, u"1989-02-04"_s, 4500000, 400000, 250000, 500000, 125000, 5525000},
+                {u"HGS-003"_s, u"Citra Dewi Lestari"_s, u"HRD"_s, u"hgs_003@hgs.co.id"_s, u"1990-03-07"_s, 4800000, 450000, 250000, 500000, 135000, 5865000},
+            };
+
+            QVector<QStringList> sampleRows;
+            if (!headers.isEmpty()) {
+                for (int r = 0; r < samples.size(); ++r) {
+                    const auto& emp = samples[r];
+                    QStringList row;
+                    for (const auto& m : activeMaps) {
+                        if (m.targetKey == u"row_no"_s) row.append(QString::number(r + 1));
+                        else if (m.targetKey == u"employee_code"_s) row.append(emp.code);
+                        else if (m.targetKey == u"employee_name"_s) row.append(emp.name);
+                        else if (m.targetKey == u"division_name"_s) row.append(emp.div);
+                        else if (m.targetKey == u"employee_email"_s) row.append(emp.email);
+                        else if (m.targetKey == u"birth_date"_s) row.append(emp.birth);
+                        else if (m.targetKey == u"attendance_days"_s) row.append(u"22"_s);
+                        else if (m.targetKey == u"GP"_s) row.append(QString::number(emp.gp));
+                        else if (m.targetKey == u"JABATAN"_s) row.append(QString::number(emp.jab));
+                        else if (m.targetKey == u"KEHADIRAN"_s) row.append(QString::number(emp.hadirTunj));
+                        else if (m.targetKey == u"MAKAN_TRANS"_s) row.append(QString::number(emp.makan));
+                        else if (m.targetKey == u"PPH21"_s) row.append(QString::number(emp.pph));
+                        else if (m.targetKey == u"gross_total"_s)
+                            row.append(QString::number(emp.gp + emp.jab + emp.hadirTunj + emp.makan));
+                        else if (m.targetKey == u"take_home_pay"_s) row.append(QString::number(emp.takeHome));
+                        else row.append(u"0"_s);
+                    }
+                    sampleRows.append(row);
+                }
+            } else {
                 headers = {u"No"_s,       u"ID"_s,        u"Nama"_s,         u"Divisi"_s,
                            u"Email"_s,    u"Tgl Lahir"_s, u"GP"_s,           u"Jabatan"_s,
                            u"Kendaraan"_s, u"Lain2"_s,    u"Uang lembur"_s,  u"Tunjangan Kehadiran"_s,
                            u"THR"_s,      u"Bonus"_s,     u"Hadir"_s,        u"Mkn/Trans"_s,
                            u"Total"_s,    u"Denda"_s,     u"BPJSTK"_s,       u"BPJS Kesehatan"_s,
                            u"PPH 21"_s,   u"PPN"_s,       u"Take Home"_s};
-                sampleRow = {u"1"_s,        u"HGS-001"_s, u"Nama Karyawan"_s, u"IT"_s,
-                             u"karyawan@perusahaan.co.id"_s, u"1990-01-15"_s, u"5000000"_s, u"500000"_s,
-                             u"0"_s,        u"0"_s,       u"0"_s,          u"250000"_s,
-                             u"0"_s,        u"0"_s,       u"22"_s,         u"500000"_s,
-                             u"6250000"_s,  u"0"_s,       u"100000"_s,     u"50000"_s,
-                             u"150000"_s,   u"0"_s,       u"5950000"_s};
+                for (int r = 0; r < samples.size(); ++r) {
+                    const auto& emp = samples[r];
+                    const qint64 gross = emp.gp + emp.jab + emp.hadirTunj + emp.makan;
+                    sampleRows.append({
+                        QString::number(r + 1), emp.code, emp.name, emp.div, emp.email, emp.birth,
+                        QString::number(emp.gp), QString::number(emp.jab), u"0"_s, u"0"_s, u"0"_s,
+                        QString::number(emp.hadirTunj), u"0"_s, u"0"_s, u"22"_s, QString::number(emp.makan),
+                        QString::number(gross), u"0"_s, u"0"_s, u"0"_s, QString::number(emp.pph), u"0"_s,
+                        QString::number(emp.takeHome),
+                    });
+                }
             }
 
             QString err;
-            if (!modules::salary::SalaryXlsxCodec::writeTemplateXlsx(outPath, headers, sampleRow, &err)) {
+            if (!modules::salary::SalaryXlsxCodec::writeTemplateXlsx(outPath, headers, sampleRows, &err)) {
                 return err.isEmpty() ? u"Gagal menyimpan file Excel."_s : err;
             }
             return QString();

@@ -56,23 +56,27 @@ private slots:
             u"No"_s,   u"ID"_s,     u"Nama"_s,   u"Divisi"_s,  u"Email"_s,    u"Tgl Lahir"_s,
             u"GP"_s,   u"Jabatan"_s, u"Total"_s,  u"PPH 21"_s,  u"PPN"_s,      u"Take Home"_s,
         };
-        const QStringList sample = {
-            u"1"_s,       u"HGS-001"_s, u"Adi Pratama Wijaya"_s, u"IT"_s,    u"hgs_001@hgs.co.id"_s, u"1988-01-01"_s,
-            u"5000000"_s, u"500000"_s,  u"5500000"_s,            u"100000"_s, u"0"_s,                 u"5400000"_s,
+        const QVector<QStringList> samples = {
+            {u"1"_s, u"HGS-001"_s, u"Adi Pratama Wijaya"_s, u"IT"_s, u"hgs_001@hgs.co.id"_s, u"1988-01-01"_s,
+             u"5000000"_s, u"500000"_s, u"5500000"_s, u"100000"_s, u"0"_s, u"5400000"_s},
+            {u"2"_s, u"HGS-002"_s, u"Budi Santoso"_s, u"Finance"_s, u"hgs_002@hgs.co.id"_s, u"1989-02-04"_s,
+             u"4500000"_s, u"400000"_s, u"4900000"_s, u"90000"_s, u"0"_s, u"4810000"_s},
+            {u"3"_s, u"HGS-003"_s, u"Citra Dewi Lestari"_s, u"HRD"_s, u"hgs_003@hgs.co.id"_s, u"1990-03-07"_s,
+             u"4800000"_s, u"450000"_s, u"5250000"_s, u"95000"_s, u"0"_s, u"5155000"_s},
         };
 
         QString err;
-        QVERIFY2(modules::salary::SalaryXlsxCodec::writeTemplateXlsx(xlsxPath, headers, sample, &err), qPrintable(err));
+        QVERIFY2(modules::salary::SalaryXlsxCodec::writeTemplateXlsx(xlsxPath, headers, samples, &err), qPrintable(err));
 
         QVector<QStringList> rows;
         QVERIFY2(modules::salary::SalaryXlsxCodec::readSheetRows(xlsxPath, rows, &err), qPrintable(err));
-        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.size(), 4);
         QCOMPARE(rows[0].size(), headers.size());
 
         const auto parsed =
             modules::salary::SalaryCsvParser::parseFile(xlsxPath, corpId, branchId, u"Default"_s);
         QVERIFY2(parsed.ok, qPrintable(parsed.error));
-        QCOMPARE(parsed.items.size(), 1);
+        QCOMPARE(parsed.items.size(), 3);
         QCOMPARE(parsed.items.first().employeeCode, u"HGS-001"_s);
         QCOMPARE(parsed.items.first().takeHomePay, 5400000.0);
 

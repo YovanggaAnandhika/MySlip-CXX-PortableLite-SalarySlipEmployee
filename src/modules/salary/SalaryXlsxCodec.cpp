@@ -232,7 +232,7 @@ bool SalaryXlsxCodec::readSheetRows(const QString& filePath, QVector<QStringList
 }
 
 bool SalaryXlsxCodec::writeTemplateXlsx(const QString& filePath, const QStringList& headers,
-                                          const QStringList& sampleRow, QString* errorOut) {
+                                          const QVector<QStringList>& sampleRows, QString* errorOut) {
     int errCode = 0;
     const QByteArray nativePath = QFile::encodeName(filePath);
     zip_t* archive = zip_open(nativePath.constData(), ZIP_CREATE | ZIP_TRUNCATE, &errCode);
@@ -295,7 +295,10 @@ bool SalaryXlsxCodec::writeTemplateXlsx(const QString& filePath, const QStringLi
 
         w.writeStartElement(u"cols"_s);
         for (int c = 0; c < headers.size(); ++c) {
-            const int len = qMax(headers[c].size(), c < sampleRow.size() ? sampleRow[c].size() : 0);
+            int len = headers[c].size();
+            for (const auto& sr : sampleRows) {
+                if (c < sr.size()) len = qMax(len, sr[c].size());
+            }
             const int width = qBound(10, len + 5, 36);
             w.writeStartElement(u"col"_s);
             w.writeAttribute(u"min"_s, QString::number(c + 1));
@@ -334,7 +337,9 @@ bool SalaryXlsxCodec::writeTemplateXlsx(const QString& filePath, const QStringLi
         };
 
         writeRow(1, headers, true);
-        if (!sampleRow.isEmpty()) writeRow(2, sampleRow, false);
+        for (int i = 0; i < sampleRows.size(); ++i) {
+            writeRow(i + 2, sampleRows[i], false);
+        }
         w.writeEndElement();
         w.writeEndElement();
         w.writeEndDocument();
