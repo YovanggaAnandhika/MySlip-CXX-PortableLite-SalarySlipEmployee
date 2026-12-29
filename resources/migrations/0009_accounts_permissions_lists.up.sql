@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS accounts_permissions_lists (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(corporation_id, branch_id, code)
 );
+
+CREATE INDEX IF NOT EXISTS idx_perm_lists_corp_branch ON accounts_permissions_lists(corporation_id, branch_id);

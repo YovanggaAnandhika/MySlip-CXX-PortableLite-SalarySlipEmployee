@@ -1,6 +1,7 @@
 #include "views/components/salary/SalaryBatchListPanel.h"
 
 #include "core/crypto/PasswordHasher.h"
+#include "modules/master/MasterConfigRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/salary/SalaryService.h"
@@ -9,10 +10,12 @@
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/dialogs/salary/CsvImportPreviewDialog.h"
 
+#include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTextStream>
 #include <QVBoxLayout>
 
 using namespace Qt::StringLiterals;
@@ -47,17 +50,17 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
         1);
 
     auto* previewBlankBtn = createIconActionBtn(MenuIconKind::Preview, u"Preview Contoh Slip Gaji Kosong"_s, headerBar);
-    auto* blankPdfBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Contoh PDF Slip Gaji Kosong"_s, headerBar);
+    auto* templateCsvBtn = createIconActionBtn(MenuIconKind::DownloadPdf, u"Unduh Template Format Upload CSV"_s, headerBar);
     auto* refreshBtn = createIconActionBtn(MenuIconKind::Refresh, u"Muat Ulang Data"_s, headerBar);
     auto* importBtn = createIconActionBtn(MenuIconKind::UploadCsv, u"Import CSV Gaji Bulanan"_s, headerBar, true);
 
     connect(previewBlankBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::openBlankSlipPreviewRequested);
-    connect(blankPdfBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onDownloadBlankPdf);
+    connect(templateCsvBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onDownloadTemplateCsv);
     connect(refreshBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::refresh);
     connect(importBtn, &QPushButton::clicked, this, &SalaryBatchListPanel::onImportCsv);
 
     bar->addWidget(previewBlankBtn);
-    bar->addWidget(blankPdfBtn);
+    bar->addWidget(templateCsvBtn);
     bar->addWidget(refreshBtn);
     bar->addWidget(importBtn);
     root->addWidget(headerBar);
@@ -181,19 +184,77 @@ void SalaryBatchListPanel::onImportCsv() {
     emit openBatchRequested(batch.id, batch.periodLabel);
 }
 
-void SalaryBatchListPanel::onDownloadBlankPdf() {
-    QString outPath = QFileDialog::getSaveFileName(this, u"Simpan Contoh PDF Kosong"_s,
-                                                   defaultSaveFilePath(u"Contoh_Slip_Gaji_Kosong.pdf"_s),
-                                                   u"PDF (*.pdf)"_s);
+void SalaryBatchListPanel::onDownloadTemplateCsv() {
+    QString outPath = QFileDialog::getSaveFileName(this, u"Simpan Template Format Upload CSV"_s,
+                                                   defaultSaveFilePath(u"Template_Upload_Gaji.csv"_s),
+                                                   u"CSV (*.csv)"_s);
     if (outPath.isEmpty()) return;
-    if (!outPath.endsWith(u".pdf"_s, Qt::CaseInsensitive)) outPath += u".pdf"_s;
+    if (!outPath.endsWith(u".csv"_s, Qt::CaseInsensitive)) outPath += u".csv"_s;
 
-    QString err;
-    if (!modules::salary::PdfSlipGenerator::generateBlankTemplatePdf(outPath, corpName_, branchName_, &err)) {
-        FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, err, mode_, this);
+    QStringList headers;
+    QStringList sampleRow;
+    const auto mappings = modules::master::MasterConfigRepository().listCsvMappings(corpId_, branchId_, u"Default"_s);
+    QSet<QString> seenHeaders;
+    for (const auto& m : mappings) {
+        if (!m.isActive || m.excelColumnHeader.trimmed().isEmpty()) continue;
+        const QString h = m.excelColumnHeader.trimmed();
+        if (seenHeaders.contains(h.toLower())) continue;
+        seenHeaders.insert(h.toLower());
+        headers.append(h);
+
+        if (m.targetKey == u"row_no"_s) sampleRow.append(u"1"_s);
+        else if (m.targetKey == u"employee_code"_s) sampleRow.append(u"HGS-001"_s);
+        else if (m.targetKey == u"employee_name"_s) sampleRow.append(u"Nama Karyawan"_s);
+        else if (m.targetKey == u"division_name"_s) sampleRow.append(u"IT"_s);
+        else if (m.targetKey == u"employee_email"_s) sampleRow.append(u"karyawan@perusahaan.co.id"_s);
+        else if (m.targetKey == u"birth_date"_s) sampleRow.append(u"1990-01-15"_s);
+        else if (m.targetKey == u"attendance_days"_s) sampleRow.append(u"22"_s);
+        else sampleRow.append(u"0"_s);
+    }
+
+    if (headers.isEmpty()) {
+        headers = {u"No"_s,       u"ID"_s,        u"Nama"_s,         u"Divisi"_s,
+                   u"Email"_s,    u"Tgl Lahir"_s, u"GP"_s,           u"Jabatan"_s,
+                   u"Kendaraan"_s, u"Lain2"_s,    u"Uang lembur"_s,  u"Tunjangan Kehadiran"_s,
+                   u"THR"_s,      u"Bonus"_s,     u"Hadir"_s,        u"Mkn/Trans"_s,
+                   u"Total"_s,    u"Denda"_s,     u"BPJSTK"_s,       u"BPJS Kesehatan"_s,
+                   u"PPH 21"_s,   u"PPN"_s,       u"Take Home"_s};
+        sampleRow = {u"1"_s,
+                     u"HGS-001"_s,
+                     u"Nama Karyawan"_s,
+                     u"IT"_s,
+                     u"karyawan@perusahaan.co.id"_s,
+                     u"1990-01-15"_s,
+                     u"5000000"_s,
+                     u"500000"_s,
+                     u"0"_s,
+                     u"0"_s,
+                     u"0"_s,
+                     u"250000"_s,
+                     u"0"_s,
+                     u"0"_s,
+                     u"22"_s,
+                     u"500000"_s,
+                     u"6250000"_s,
+                     u"0"_s,
+                     u"100000"_s,
+                     u"50000"_s,
+                     u"150000"_s,
+                     u"0"_s,
+                     u"5950000"_s};
+    }
+
+    QFile f(outPath);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        FramelessModalDialog::notice(u"Gagal Menyimpan CSV"_s, f.errorString(), mode_, this);
         return;
     }
-    FramelessModalDialog::notice(u"Berhasil"_s, u"Contoh PDF kosong berhasil disimpan ke:\n%1"_s.arg(outPath), mode_,
+    QTextStream out(&f);
+    out << headers.join(QLatin1Char(',')) << u"\n"_s;
+    out << sampleRow.join(QLatin1Char(',')) << u"\n"_s;
+    f.close();
+
+    FramelessModalDialog::notice(u"Berhasil"_s, u"Template format upload CSV disimpan ke:\n%1"_s.arg(outPath), mode_,
                                  this);
 }
 

@@ -43,7 +43,5 @@
         <file alias="0019_smtp_configs.down.sql">migrations/0019_smtp_configs.down.sql</file>
         <file alias="0020_app_settings.up.sql">migrations/0020_app_settings.up.sql</file>
         <file alias="0020_app_settings.down.sql">migrations/0020_app_settings.down.sql</file>
-        <file alias="0021_scope_app_settings_and_indexes.up.sql">migrations/0021_scope_app_settings_and_indexes.up.sql</file>
-        <file alias="0021_scope_app_settings_and_indexes.down.sql">migrations/0021_scope_app_settings_and_indexes.down.sql</file>
     </qresource>
 </RCC>

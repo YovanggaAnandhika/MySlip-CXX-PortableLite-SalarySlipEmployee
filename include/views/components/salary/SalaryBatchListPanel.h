@@ -28,7 +28,7 @@ signals:
 
 private slots:
     void onImportCsv();
-    void onDownloadBlankPdf();
+    void onDownloadTemplateCsv();
     void refresh();
 
 private:

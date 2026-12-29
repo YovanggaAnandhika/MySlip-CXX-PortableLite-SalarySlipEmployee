@@ -14,3 +14,4 @@ CREATE TABLE IF NOT EXISTS accounts_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_account ON accounts_sessions(account_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_corp_branch ON accounts_sessions(corporation_id, branch_id);

@@ -6,3 +6,5 @@ CREATE TABLE IF NOT EXISTS accounts_role (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (account_id, role_id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_acc_role_corp_branch ON accounts_role(corporation_id, branch_id);

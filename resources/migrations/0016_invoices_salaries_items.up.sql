@@ -25,3 +25,4 @@ CREATE TABLE IF NOT EXISTS invoices_salaries_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_inv_sal_items_batch ON invoices_salaries_items(invoice_salary_id);
+CREATE INDEX IF NOT EXISTS idx_inv_sal_items_corp_branch ON invoices_salaries_items(corporation_id, branch_id);

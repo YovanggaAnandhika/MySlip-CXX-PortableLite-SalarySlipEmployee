@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS invoices_salaries_item_components (
 );
 
 CREATE INDEX IF NOT EXISTS idx_inv_sal_comp_item ON invoices_salaries_item_components(salary_item_id);
+CREATE INDEX IF NOT EXISTS idx_inv_sal_comp_corp_branch ON invoices_salaries_item_components(corporation_id, branch_id);

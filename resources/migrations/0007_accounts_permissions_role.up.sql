@@ -10,3 +10,5 @@ CREATE TABLE IF NOT EXISTS accounts_permissions_role (
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(corporation_id, branch_id, code)
 );
+
+CREATE INDEX IF NOT EXISTS idx_perm_role_corp_branch ON accounts_permissions_role(corporation_id, branch_id);
