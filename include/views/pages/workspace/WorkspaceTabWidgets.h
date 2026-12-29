@@ -17,6 +17,8 @@ class WorkspaceTabBar : public QTabBar {
 public:
     explicit WorkspaceTabBar(QWidget* parent = nullptr);
     void setThemeColors(const ThemeColors& colors);
+    QSize tabSizeHint(int index) const override;
+    QSize minimumTabSizeHint(int index) const override;
 
 protected:
     void paintEvent(QPaintEvent* event) override;

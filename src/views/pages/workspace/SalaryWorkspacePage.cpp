@@ -904,7 +904,9 @@ void SalaryWorkspacePage::attachTabCloseButton(int tabIndex) {
     auto* closeBtn = new QPushButton(u"✕"_s, tabWidget_->tabBar());
     closeBtn->setFixedSize(18, 18);
     closeBtn->setCursor(Qt::PointingHandCursor);
-    closeBtn->setStyleSheet(u"QPushButton { border: none; background: transparent; font-size: 11px; padding: 0; }"_s);
+    closeBtn->setStyleSheet(
+        u"QPushButton { border: none; border-radius: 4px; background: transparent; font-size: 11px; padding: 0px; margin: 0px; } "
+        u"QPushButton:hover { background-color: rgba(128, 128, 128, 0.18); }"_s);
     QWidget* w = tabWidget_->widget(tabIndex);
     connect(closeBtn, &QPushButton::clicked, this, [this, w]() {
         const int idx = tabWidget_->indexOf(w);

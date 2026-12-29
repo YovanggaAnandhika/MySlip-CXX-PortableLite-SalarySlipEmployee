@@ -36,6 +36,24 @@ void WorkspaceTabBar::tabLayoutChange() {
     }
 }
 
+QSize WorkspaceTabBar::tabSizeHint(int index) const {
+    if (index < 0 || index >= count()) return QTabBar::tabSizeHint(index);
+    QFont tabFont = font();
+    tabFont.setPointSizeF(12.5);
+    tabFont.setWeight(QFont::Bold);
+    const QFontMetrics fm(tabFont);
+    const QString text = tabText(index).replace(u"&&"_s, u"&"_s);
+    const int textW = qMin(220, fm.horizontalAdvance(text));
+    const bool hasClose = (tabButton(index, QTabBar::RightSide) != nullptr);
+    const int rightSpace = hasClose ? (8 + 18 + 10) : 14;
+    const int w = 14 + textW + rightSpace;
+    return QSize(qMax(84, w), 37);
+}
+
+QSize WorkspaceTabBar::minimumTabSizeHint(int index) const {
+    return tabSizeHint(index);
+}
+
 void WorkspaceTabBar::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event)
     QPainter painter(this);
@@ -64,14 +82,18 @@ void WorkspaceTabBar::paintTab(QPainter& painter, int index) {
 
     painter.setPen(colors_.border);
     painter.drawLine(tabRect.topRight(), tabRect.bottomRight());
+    if (!selected) {
+        painter.drawLine(tabRect.bottomLeft(), tabRect.bottomRight());
+    }
 
     QRect labelRect = tabRect.adjusted(14, 0, -10, 0);
     if (QWidget* rb = tabButton(index, QTabBar::RightSide); rb && !rb->isHidden()) {
-        labelRect.setRight(qMin(labelRect.right(), rb->geometry().left() - 6));
+        labelRect.setRight(qMin(labelRect.right(), rb->geometry().left() - 8));
     }
 
     const QColor fg = selected ? colors_.textPrimary : colors_.textSecondary;
     QFont tabFont = font();
+    tabFont.setPointSizeF(12.5);
     tabFont.setWeight(selected ? QFont::Bold : QFont::DemiBold);
     painter.setFont(tabFont);
     painter.setPen(fg);
@@ -147,7 +169,7 @@ WorkspaceTabWidget::WorkspaceTabWidget(QWidget* parent) : QWidget(parent) {
     bar_->setUsesScrollButtons(false);
     bar_->setFixedHeight(37);
     bar_->setStyleSheet(
-        u"QTabBar::tab { min-width: 110px; padding: 9px 14px 9px 16px; border: none; font-size: 12.5px; }"_s);
+        u"QTabBar::tab { padding: 0px 10px 0px 14px; border: none; margin: 0px; }"_s);
 
     tabScroll_->setWidget(bar_);
     tabScroll_->viewport()->installEventFilter(new TabWheelScrollFilter(tabScroll_));
@@ -235,9 +257,9 @@ void WorkspaceTabWidget::setThemeMode(ThemeMode mode) {
     if (bar_) bar_->setThemeColors(colors_);
     if (tabScroll_) {
         tabScroll_->setStyleSheet(
-            u"QScrollArea { background-color: %1; border: none; border-bottom: 1px solid %2; } "
-            u"QScrollArea > QWidget#qt_scrollarea_viewport { background-color: %1; border: none; }"_s.arg(
-                colors_.bgSecondary.name(), colors_.border.name()));
+            u"QScrollArea { background-color: %1; border: none; } "
+            u"QScrollArea > QWidget#qt_scrollarea_viewport { background-color: %1; border: none; border-bottom: 1px solid %2; }"_s
+                .arg(colors_.bgSecondary.name(), colors_.border.name()));
     }
 }
 
