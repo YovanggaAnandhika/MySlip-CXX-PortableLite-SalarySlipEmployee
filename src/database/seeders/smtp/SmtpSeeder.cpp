@@ -20,7 +20,7 @@ DbResult SmtpSeeder::seedDemo(const QString& corpId, const QString& branchId) {
         u"INSERT INTO smtp_configs(id, corporation_id, branch_id, name, host, port, encryption, username, "
         "password_encrypted, from_name, from_email, reply_to, is_default, is_active) "
         "VALUES(?, ?, ?, 'SMTP HRD Utama', 'smtp.gmail.com', 587, 'STARTTLS', 'hrd@hgs.co.id', ?, "
-        "'HRD Payroll PT HGS', 'hrd@hgs.co.id', 'hrd@hgs.co.id', 1, 1);"_s,
+        "'HRD Payroll PT. HND Gemilang Solusindo', 'hrd@hgs.co.id', 'hrd@hgs.co.id', 1, 1);"_s,
         {core::PasswordHasher::generateUuid(), corpId, branchId, encPass});
     if (!r1.ok) return r1;
 

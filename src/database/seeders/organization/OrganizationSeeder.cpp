@@ -50,7 +50,7 @@ DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
         }
         auto r = db.execPrepared(
             u"INSERT INTO corporations(id, code, name, npwp, address, phone, email, logo_base64) "
-            "VALUES(?, 'HGS', 'PT HGS Indonesia', '01.234.567.8-901.000', 'Jl. Sudirman Kav. 52, Jakarta', "
+            "VALUES(?, 'HGS', 'PT. HND Gemilang Solusindo', '01.234.567.8-901.000', 'Jl. A. Mappaodang no. 97 Makassar', "
             "'021-5550100', 'hrd@hgs.co.id', ?);"_s,
             {outIds.corpId, logoB64});
         if (!r.ok) return r;
@@ -62,33 +62,17 @@ DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
         outIds.branchId = core::PasswordHasher::generateUuid();
         auto r = db.execPrepared(
             u"INSERT INTO branches(id, corporation_id, code, name, address, phone, email, is_head_office) "
-            "VALUES(?, ?, 'HO', 'Kantor Pusat', 'Jl. Sudirman Kav. 52, Jakarta', '021-5550100', 'ho@hgs.co.id', 1);"_s,
+            "VALUES(?, ?, 'HO', 'Kantor Pusat', 'Jl. A. Mappaodang no. 97 Makassar', '021-5550100', 'ho@hgs.co.id', 1);"_s,
             {outIds.branchId, outIds.corpId});
         if (!r.ok) return r;
     }
 
-    // Extra branch + extra corporation
+    // Extra branch
     auto rB2 = db.execPrepared(
         u"INSERT OR IGNORE INTO branches(id, corporation_id, code, name, address, phone, email, is_head_office) "
         "VALUES(?, ?, 'SBY', 'Cabang Surabaya', 'Jl. Basuki Rahmat No. 88, Surabaya', '031-5550200', 'sby@hgs.co.id', 0);"_s,
         {core::PasswordHasher::generateUuid(), outIds.corpId});
     if (!rB2.ok) return rB2;
-
-    const QString corp2Id = core::PasswordHasher::generateUuid();
-    auto rC2 = db.execPrepared(
-        u"INSERT OR IGNORE INTO corporations(id, code, name, npwp, address, phone, email) "
-        "VALUES(?, 'DKA', 'PT DKA Teknologi Nusantara', '02.345.678.9-012.000', 'Jl. HR Rasuna Said, Jakarta', '021-5550900', 'hrd@dka.co.id');"_s,
-        {corp2Id});
-    if (!rC2.ok) return rC2;
-
-    QString actualCorp2Id;
-    db.query(u"SELECT id FROM corporations WHERE code='DKA' LIMIT 1;"_s, {},
-             [&](sqlite3_stmt* s) { actualCorp2Id = DatabaseManager::colText(s, 0); });
-    if (!actualCorp2Id.isEmpty()) {
-        db.execPrepared(
-            u"INSERT OR IGNORE INTO branches(id, corporation_id, code, name, is_head_office) VALUES(?, ?, 'HO', 'Kantor Pusat DKA', 1);"_s,
-            {core::PasswordHasher::generateUuid(), actualCorp2Id});
-    }
 
     // Departments
     struct DeptSeed {
