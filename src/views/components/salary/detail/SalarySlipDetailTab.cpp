@@ -11,6 +11,7 @@
 
 #include <QAbstractItemView>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QEvent>
 #include <QFile>
@@ -27,6 +28,7 @@
 #include <QSplitter>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 using namespace Qt::StringLiterals;
 using namespace salaryreport::views::ui_utils;
@@ -225,6 +227,18 @@ void SalarySlipDetailTab::setupUi() {
     pvTitle->setStyleSheet(u"font-size: 12px; font-weight: 700; border: none;"_s);
     previewMetaLbl_ = new QLabel(previewToolbar_);
     previewMetaLbl_->setStyleSheet(u"font-size: 11px; font-weight: 600; color: #64748B; border: none;"_s);
+    paperSizeCombo_ = new QComboBox(previewToolbar_);
+    paperSizeCombo_->addItem(u"A4"_s, static_cast<int>(modules::salary::PdfPaperSize::A4));
+    paperSizeCombo_->addItem(u"Letter"_s, static_cast<int>(modules::salary::PdfPaperSize::Letter));
+    paperSizeCombo_->addItem(u"F4 / Folio"_s, static_cast<int>(modules::salary::PdfPaperSize::F4));
+    paperSizeCombo_->addItem(u"A5"_s, static_cast<int>(modules::salary::PdfPaperSize::A5));
+    paperSizeCombo_->setFixedHeight(24);
+    paperSizeCombo_->setToolTip(u"Pilih ukuran kertas PDF"_s);
+    connect(paperSizeCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (idx < 0) return;
+        paperSize_ = static_cast<modules::salary::PdfPaperSize>(paperSizeCombo_->currentData().toInt());
+        refreshPreviewImage();
+    });
     zoomLbl_ = new QLabel(u"Fit"_s, previewToolbar_);
     zoomLbl_->setStyleSheet(u"font-size: 11px; font-weight: 700; color: #64748B; border: none;"_s);
     fitBtn_ = new QPushButton(u"Fit Lebar"_s, previewToolbar_);
@@ -238,6 +252,7 @@ void SalarySlipDetailTab::setupUi() {
 
     ptRow->addWidget(pvTitle);
     ptRow->addWidget(previewMetaLbl_, 1);
+    ptRow->addWidget(paperSizeCombo_);
     ptRow->addWidget(zoomLbl_);
     ptRow->addWidget(fitBtn_);
     pvLayout->addWidget(previewToolbar_);
@@ -246,6 +261,7 @@ void SalarySlipDetailTab::setupUi() {
     previewScroll_->setWidgetResizable(true);
     previewScroll_->setFrameShape(QFrame::NoFrame);
     previewScroll_->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    previewScroll_->setToolTip(u"Gunakan scroll mouse untuk zoom (tahan Shift untuk geser)"_s);
     previewScroll_->viewport()->installEventFilter(this);
 
     auto* deskWrap = new QWidget(previewScroll_);
@@ -331,24 +347,54 @@ void SalarySlipDetailTab::applyThemeToPreviewPane() {
 }
 
 bool SalarySlipDetailTab::eventFilter(QObject* watched, QEvent* event) {
-    if (previewScroll_ && watched == previewScroll_->viewport() && event->type() == QEvent::Resize) {
-        if (fitToWidth_ && !previewImage_.isNull()) {
-            updatePreviewPixmap();
+    if (previewScroll_ && watched == previewScroll_->viewport()) {
+        if (event->type() == QEvent::Resize) {
+            if (fitToWidth_ && !previewImage_.isNull()) {
+                updatePreviewPixmap();
+            }
+        } else if (event->type() == QEvent::Wheel && !previewImage_.isNull()) {
+            auto* we = static_cast<QWheelEvent*>(event);
+            if (!(we->modifiers() & Qt::ShiftModifier)) {
+                const int dy = !we->angleDelta().isNull() ? we->angleDelta().y() : we->pixelDelta().y();
+                if (dy != 0) {
+                    if (fitToWidth_) {
+                        fitToWidth_ = false;
+                        zoomFactor_ = 1.0;
+                    }
+                    const double step = (dy > 0) ? 1.10 : (1.0 / 1.10);
+                    zoomFactor_ = qBound(0.45, zoomFactor_ * step, 2.50);
+                    updatePreviewPixmap();
+                    we->accept();
+                    return true;
+                }
+            }
         }
     }
     return QWidget::eventFilter(watched, event);
 }
 
+void SalarySlipDetailTab::refreshPreviewImage() {
+    if (isBlankTemplate_) {
+        previewImage_ =
+            modules::salary::PdfSlipGenerator::renderBlankPreviewImage(corpName_, branchName_, paperSize_);
+    } else if (!item_.id.isEmpty()) {
+        previewImage_ =
+            modules::salary::PdfSlipGenerator::renderSlipPreviewImage(batch_, item_, corpName_, branchName_, paperSize_);
+    } else {
+        previewImage_ = QImage();
+    }
+    updatePreviewPixmap();
+}
+
 void SalarySlipDetailTab::loadData() {
     if (isBlankTemplate_) {
         headerTitleLbl_->setText(u"Preview Contoh Slip Gaji Kosong"_s);
-        headerSubLbl_->setText(u"%1 (%2)  ·  Format A4 Portrait (Template Standar)"_s.arg(corpName_, branchName_));
+        headerSubLbl_->setText(u"%1 (%2)  ·  Template Standar"_s.arg(corpName_, branchName_));
         if (previewMetaLbl_) {
             previewMetaLbl_->setText(u"Template Kosong Tanpa Password"_s);
         }
-        previewImage_ = modules::salary::PdfSlipGenerator::renderBlankPreviewImage(corpName_, branchName_);
         rebuildDetailSheet();
-        updatePreviewPixmap();
+        refreshPreviewImage();
         return;
     }
 
@@ -658,7 +704,8 @@ void SalarySlipDetailTab::onDownloadPdf() {
         if (!outPath.endsWith(u".pdf"_s, Qt::CaseInsensitive)) outPath += u".pdf"_s;
 
         QString err;
-        if (!modules::salary::PdfSlipGenerator::generateBlankTemplatePdf(outPath, corpName_, branchName_, &err)) {
+        if (!modules::salary::PdfSlipGenerator::generateBlankTemplatePdf(outPath, corpName_, branchName_, &err,
+                                                                         paperSize_)) {
             FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, err, mode_, this);
             return;
         }
@@ -676,7 +723,7 @@ void SalarySlipDetailTab::onDownloadPdf() {
 
     QString err;
     if (!modules::salary::PdfSlipGenerator::generateEncryptedSlipPdf(batch_, item_, corpName_, branchName_, outPath,
-                                                                     &err)) {
+                                                                     &err, paperSize_)) {
         FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, err, mode_, this);
         return;
     }
@@ -717,7 +764,7 @@ void SalarySlipDetailTab::onSendEmail() {
     const QString tempPdfPath = QDir::tempPath() + u"/slip_%1.pdf"_s.arg(item_.id);
     QString pdfErr;
     if (!modules::salary::PdfSlipGenerator::generateEncryptedSlipPdf(batch_, item_, corpName_, branchName_,
-                                                                     tempPdfPath, &pdfErr)) {
+                                                                     tempPdfPath, &pdfErr, paperSize_)) {
         FramelessModalDialog::notice(u"Gagal Membuat PDF"_s, pdfErr, mode_, this);
         return;
     }

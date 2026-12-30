@@ -1,11 +1,13 @@
 #pragma once
 
+#include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryModels.h"
 #include "views/theme/SalaryTheme.h"
 
 #include <QImage>
 #include <QWidget>
 
+class QComboBox;
 class QFrame;
 class QLabel;
 class QPushButton;
@@ -38,6 +40,7 @@ private:
     void setupUi();
     void loadData();
     void rebuildDetailSheet();
+    void refreshPreviewImage();
     void updatePreviewPixmap();
     void applyThemeToPreviewPane();
 
@@ -57,6 +60,7 @@ private:
 
     bool fitToWidth_{true};
     double zoomFactor_{1.0};
+    modules::salary::PdfPaperSize paperSize_{modules::salary::PdfPaperSize::A4};
 
     QLabel* headerTitleLbl_{nullptr};
     QLabel* headerSubLbl_{nullptr};
@@ -67,6 +71,7 @@ private:
 
     QWidget* previewToolbar_{nullptr};
     QLabel* previewMetaLbl_{nullptr};
+    QComboBox* paperSizeCombo_{nullptr};
     QLabel* zoomLbl_{nullptr};
     QPushButton* fitBtn_{nullptr};
     QScrollArea* previewScroll_{nullptr};

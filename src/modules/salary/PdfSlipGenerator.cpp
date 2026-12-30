@@ -37,10 +37,36 @@ QString PdfSlipGenerator::formatCurrencyId(double amount) {
 }
 
 namespace {
-constexpr int kA4PreviewWidth = 1240;
-constexpr int kA4PreviewHeight = 1754;
+QSize previewCanvasSize(PdfPaperSize paperSize) {
+    switch (paperSize) {
+    case PdfPaperSize::Letter:
+        return {1275, 1650};
+    case PdfPaperSize::F4:
+        return {1270, 1949};
+    case PdfPaperSize::A5:
+        return {874, 1240};
+    case PdfPaperSize::A4:
+    default:
+        return {1240, 1754};
+    }
+}
+
+QPageSize toQPageSize(PdfPaperSize paperSize) {
+    switch (paperSize) {
+    case PdfPaperSize::Letter:
+        return QPageSize(QPageSize::Letter);
+    case PdfPaperSize::F4:
+        return QPageSize(QSizeF(215.0, 330.0), QPageSize::Millimeter, u"F4"_s);
+    case PdfPaperSize::A5:
+        return QPageSize(QPageSize::A5);
+    case PdfPaperSize::A4:
+    default:
+        return QPageSize(QPageSize::A4);
+    }
+}
 
 struct SlipExtras {
+    QString corpName;
     QString corpAddress;
     QString jobTitle;
 };
@@ -51,8 +77,11 @@ SlipExtras resolveSlipExtras(const QString& corpId, const QString& accountId) {
     if (!db.isOpen()) return ex;
 
     if (!corpId.isEmpty()) {
-        db.query(u"SELECT COALESCE(address,'') FROM corporations WHERE id=? LIMIT 1;"_s, {corpId},
-                 [&](sqlite3_stmt* s) { ex.corpAddress = database::DatabaseManager::colText(s, 0).trimmed(); });
+        db.query(u"SELECT COALESCE(name,''), COALESCE(address,'') FROM corporations WHERE id=? LIMIT 1;"_s, {corpId},
+                 [&](sqlite3_stmt* s) {
+                     ex.corpName = database::DatabaseManager::colText(s, 0).trimmed();
+                     ex.corpAddress = database::DatabaseManager::colText(s, 1).trimmed();
+                 });
     }
     if (!accountId.isEmpty()) {
         db.query(
@@ -79,78 +108,89 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
         item ? resolveSlipExtras(corpId.isEmpty() ? item->corporationId : corpId, item->accountId)
              : resolveSlipExtras(corpId, {});
 
-    const int margin = 75;
-    const int topY = 75;
+    const double s = static_cast<double>(pageW) / 1240.0;
+    auto px = [s](int v) { return qMax(1, qRound(v * s)); };
+
+    const int margin = px(75);
+    const int topY = px(75);
     const int boxX = margin;
     const int boxW = pageW - 2 * margin;
     const int midX = boxX + boxW / 2;
     int y = topY;
 
-    QFont corpFont(u"Times New Roman"_s, 18, QFont::Bold);
-    QFont addrFont(u"Helvetica"_s, 9, QFont::Normal);
-    QFont titleFont(u"Helvetica"_s, 11, QFont::Bold);
-    QFont secFont(u"Helvetica"_s, 8, QFont::Bold);
-    QFont bodyFont(u"Helvetica"_s, 8, QFont::Normal);
-    QFont boldFont(u"Helvetica"_s, 8, QFont::Bold);
+    QFont corpFont(u"Times New Roman"_s, qMax(10, qRound(18 * s)), QFont::Bold);
+    QFont addrFont(u"Helvetica"_s, qMax(6, qRound(9 * s)), QFont::Normal);
+    QFont titleFont(u"Helvetica"_s, qMax(7, qRound(11 * s)), QFont::Bold);
+    QFont secFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Bold);
+    QFont bodyFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Normal);
+    QFont boldFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Bold);
 
     const QPen blackPen(QColor(u"#000000"_s), 1);
     const QPen boldPen(QColor(u"#000000"_s), 1.5);
 
     // 1. Header: Logo + Company Name + Address
     const QImage logo(u":/icons/hgs_logo.png"_s);
-    int textStartX = boxX + 16;
+    int textStartX = boxX + px(16);
     if (!logo.isNull()) {
-        const QImage scaled = logo.scaledToHeight(74, Qt::SmoothTransformation);
-        p.drawImage(boxX + 12, y + 12, scaled);
-        textStartX = boxX + 12 + scaled.width() + 18;
+        const QImage scaled = logo.scaledToHeight(px(74), Qt::SmoothTransformation);
+        p.drawImage(boxX + px(12), y + px(12), scaled);
+        textStartX = boxX + px(12) + scaled.width() + px(18);
     }
 
-    const QString displayCorp = corpName.trimmed().isEmpty() ? u"PT. HND GEMILANG SOLUSINDO"_s : corpName.toUpper();
+    QString resolvedCorp = corpName.trimmed();
+    if ((resolvedCorp.isEmpty() || resolvedCorp.compare(u"Semua Perusahaan"_s, Qt::CaseInsensitive) == 0) &&
+        !extras.corpName.isEmpty()) {
+        resolvedCorp = extras.corpName;
+    }
+    const QString displayCorp =
+        resolvedCorp.isEmpty() ? u"PT. HND GEMILANG SOLUSINDO"_s : resolvedCorp.toUpper();
     const QString displayAddr =
         !extras.corpAddress.isEmpty()
             ? extras.corpAddress
-            : (branchName.trimmed().isEmpty() ? u"Jl. A. Mappaodang no. 97 Makassar"_s : branchName);
+            : (branchName.trimmed().isEmpty() || branchName.compare(u"Semua Cabang"_s, Qt::CaseInsensitive) == 0
+                   ? u"Jl. A. Mappaodang no. 97 Makassar"_s
+                   : branchName);
 
     p.setPen(QColor(u"#000000"_s));
     p.setFont(corpFont);
-    p.drawText(QRect(textStartX, y + 16, boxX + boxW - textStartX - 12, 34), Qt::AlignLeft | Qt::AlignVCenter,
-               displayCorp);
+    p.drawText(QRect(textStartX, y + px(16), boxX + boxW - textStartX - px(12), px(34)),
+               Qt::AlignLeft | Qt::AlignVCenter, displayCorp);
     p.setFont(addrFont);
-    p.drawText(QRect(textStartX, y + 50, boxX + boxW - textStartX - 12, 24), Qt::AlignLeft | Qt::AlignVCenter,
-               displayAddr);
+    p.drawText(QRect(textStartX, y + px(50), boxX + boxW - textStartX - px(12), px(24)),
+               Qt::AlignLeft | Qt::AlignVCenter, displayAddr);
 
-    y += 98;
+    y += px(98);
     p.setPen(boldPen);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += 6;
+    y += px(6);
 
     // 2. Title: SLIP GAJI
     p.setFont(titleFont);
     p.setPen(QColor(u"#000000"_s));
-    p.drawText(QRect(boxX, y, boxW, 26), Qt::AlignCenter, u"SLIP GAJI"_s);
-    y += 30;
+    p.drawText(QRect(boxX, y, boxW, px(26)), Qt::AlignCenter, u"SLIP GAJI"_s);
+    y += px(30);
 
     // 3. Employee Info (2 Columns)
-    const int leftLblX = boxX + 10;
-    const int leftColX = boxX + 145;
-    const int leftValX = boxX + 160;
+    const int leftLblX = boxX + px(10);
+    const int leftColX = boxX + px(145);
+    const int leftValX = boxX + px(160);
     const int rightLblX = boxX + static_cast<int>(boxW * 0.57);
-    const int rightColX = rightLblX + 140;
-    const int rightValX = rightColX + 15;
-    const int infoRowH = 22;
+    const int rightColX = rightLblX + px(140);
+    const int rightValX = rightColX + px(15);
+    const int infoRowH = px(22);
 
     auto drawInfo = [&](int rowIdx, const QString& l1, const QString& v1, const QString& l2 = {},
                         const QString& v2 = {}) {
         const int ry = y + rowIdx * infoRowH;
         p.setFont(bodyFont);
         p.setPen(QColor(u"#000000"_s));
-        p.drawText(QRect(leftLblX, ry, 130, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l1);
-        p.drawText(QRect(leftColX, ry, 12, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
-        p.drawText(QRect(leftValX, ry, rightLblX - leftValX - 10, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, v1);
+        p.drawText(QRect(leftLblX, ry, px(130), infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l1);
+        p.drawText(QRect(leftColX, ry, px(12), infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+        p.drawText(QRect(leftValX, ry, rightLblX - leftValX - px(10), infoRowH), Qt::AlignLeft | Qt::AlignVCenter, v1);
         if (!l2.isEmpty()) {
-            p.drawText(QRect(rightLblX, ry, 135, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l2);
-            p.drawText(QRect(rightColX, ry, 12, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
-            p.drawText(QRect(rightValX, ry, boxX + boxW - rightValX - 10, infoRowH),
+            p.drawText(QRect(rightLblX, ry, px(135), infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l2);
+            p.drawText(QRect(rightColX, ry, px(12), infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(rightValX, ry, boxX + boxW - rightValX - px(10), infoRowH),
                        Qt::AlignLeft | Qt::AlignVCenter, v2);
         }
     };
@@ -169,18 +209,20 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
         drawInfo(3, u"DIVISI"_s, item->divisionName.isEmpty() ? u"-"_s : item->divisionName);
     }
 
-    y += 4 * infoRowH + 10;
+    y += 4 * infoRowH + px(10);
     p.setPen(blackPen);
     p.drawLine(boxX, y, boxX + boxW, y);
 
     // 4. PENERIMAAN | POTONGAN Header
     p.setFont(secFont);
     p.setPen(QColor(u"#000000"_s));
-    p.drawText(QRect(boxX + 10, y + 2, midX - boxX - 20, 22), Qt::AlignLeft | Qt::AlignVCenter, u"PENERIMAAN"_s);
-    p.drawText(QRect(midX + 10, y + 2, boxX + boxW - midX - 20, 22), Qt::AlignLeft | Qt::AlignVCenter, u"POTONGAN"_s);
-    y += 24;
+    p.drawText(QRect(boxX + px(10), y + px(2), midX - boxX - px(20), px(22)), Qt::AlignLeft | Qt::AlignVCenter,
+               u"PENERIMAAN"_s);
+    p.drawText(QRect(midX + px(10), y + px(2), boxX + boxW - midX - px(20), px(22)), Qt::AlignLeft | Qt::AlignVCenter,
+               u"POTONGAN"_s);
+    y += px(24);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += 6;
+    y += px(6);
 
     // 5. Dynamic Item Rows (memanjang sesuai jumlah item)
     QList<QPair<QString, double>> earnRows;
@@ -212,33 +254,33 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     }
 
     const int maxRows = qMax(1, qMax(earnRows.size(), dedRows.size()));
-    const int itemRowH = 22;
-    const int earnColonX = boxX + 210;
-    const int earnAmtRightX = midX - 110;
-    const int dedColonX = midX + 210;
-    const int dedAmtRightX = boxX + boxW - 14;
+    const int itemRowH = px(22);
+    const int earnColonX = boxX + px(210);
+    const int earnAmtRightX = midX - px(110);
+    const int dedColonX = midX + px(210);
+    const int dedAmtRightX = boxX + boxW - px(14);
 
     p.setFont(bodyFont);
     p.setPen(QColor(u"#000000"_s));
     for (int i = 0; i < maxRows; ++i) {
         if (i < earnRows.size()) {
-            p.drawText(QRect(boxX + 10, y, earnColonX - boxX - 14, itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
+            p.drawText(QRect(boxX + px(10), y, earnColonX - boxX - px(14), itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
                        earnRows[i].first);
-            p.drawText(QRect(earnColonX, y, 12, itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
-            p.drawText(QRect(earnColonX + 12, y, earnAmtRightX - (earnColonX + 12), itemRowH),
+            p.drawText(QRect(earnColonX, y, px(12), itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(earnColonX + px(12), y, earnAmtRightX - (earnColonX + px(12)), itemRowH),
                        Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(earnRows[i].second, true));
         }
         if (i < dedRows.size()) {
-            p.drawText(QRect(midX + 10, y, dedColonX - midX - 14, itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
+            p.drawText(QRect(midX + px(10), y, dedColonX - midX - px(14), itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
                        dedRows[i].first);
-            p.drawText(QRect(dedColonX, y, 12, itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
-            p.drawText(QRect(dedColonX + 12, y, dedAmtRightX - (dedColonX + 12), itemRowH),
+            p.drawText(QRect(dedColonX, y, px(12), itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(dedColonX + px(12), y, dedAmtRightX - (dedColonX + px(12)), itemRowH),
                        Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(dedRows[i].second, true));
         }
         y += itemRowH;
     }
 
-    y += 12;
+    y += px(12);
     p.setPen(blackPen);
     p.drawLine(boxX, y, boxX + boxW, y);
 
@@ -248,54 +290,57 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const double thp = (item && !isBlankTemplate) ? item->takeHomePay : 0.0;
 
     p.setFont(boldFont);
-    p.drawText(QRect(boxX + 10, y + 2, 190, 24), Qt::AlignLeft | Qt::AlignVCenter, u"TOTAL PENERIMAAN"_s);
-    p.drawText(QRect(earnColonX + 12, y + 2, earnAmtRightX - (earnColonX + 12), 24),
+    p.drawText(QRect(boxX + px(10), y + px(2), px(190), px(24)), Qt::AlignLeft | Qt::AlignVCenter,
+               u"TOTAL PENERIMAAN"_s);
+    p.drawText(QRect(earnColonX + px(12), y + px(2), earnAmtRightX - (earnColonX + px(12)), px(24)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(gross, false));
 
-    p.drawText(QRect(midX + 10, y + 2, 190, 24), Qt::AlignLeft | Qt::AlignVCenter, u"TOTAL POTONGAN"_s);
-    p.drawText(QRect(dedColonX + 12, y + 2, dedAmtRightX - (dedColonX + 12), 24),
+    p.drawText(QRect(midX + px(10), y + px(2), px(190), px(24)), Qt::AlignLeft | Qt::AlignVCenter,
+               u"TOTAL POTONGAN"_s);
+    p.drawText(QRect(dedColonX + px(12), y + px(2), dedAmtRightX - (dedColonX + px(12)), px(24)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(dedAndTax, false));
 
-    y += 26;
+    y += px(26);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += 12;
+    y += px(12);
 
     // 7. Take Home Pay + Double Underline
     p.setFont(boldFont);
-    p.drawText(QRect(boxX + 36, y, 160, 24), Qt::AlignLeft | Qt::AlignVCenter, u"Take Home Pay"_s);
-    p.drawText(QRect(earnColonX + 12, y, earnAmtRightX - (earnColonX + 12), 24),
+    p.drawText(QRect(boxX + px(36), y, px(160), px(24)), Qt::AlignLeft | Qt::AlignVCenter, u"Take Home Pay"_s);
+    p.drawText(QRect(earnColonX + px(12), y, earnAmtRightX - (earnColonX + px(12)), px(24)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(thp, false));
-    const int dblLineY = y + 25;
-    p.drawLine(boxX + 145, dblLineY, earnAmtRightX + 4, dblLineY);
-    p.drawLine(boxX + 145, dblLineY + 3, earnAmtRightX + 4, dblLineY + 3);
-    y += 56;
+    const int dblLineY = y + px(25);
+    p.drawLine(boxX + px(145), dblLineY, earnAmtRightX + px(4), dblLineY);
+    p.drawLine(boxX + px(145), dblLineY + px(3), earnAmtRightX + px(4), dblLineY + px(3));
+    y += px(56);
 
     // 8. Transfer Info & Signature Footer
     p.setFont(bodyFont);
-    p.drawText(QRect(boxX + 10, y, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Di transfer Ke:"_s);
-    p.drawText(QRect(boxX + 10, y + 24, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Transfer Bank"_s);
-    p.drawText(QRect(boxX + 10, y + 46, 300, 20), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(boxX + px(10), y, px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter, u"Di transfer Ke:"_s);
+    p.drawText(QRect(boxX + px(10), y + px(24), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
+               u"Transfer Bank"_s);
+    p.drawText(QRect(boxX + px(10), y + px(46), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
                (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
-    p.drawText(QRect(boxX + 10, y + 84, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Catatan :"_s);
+    p.drawText(QRect(boxX + px(10), y + px(84), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter, u"Catatan :"_s);
 
-    const int sig1X = midX + 20;
-    const int sig1W = 160;
-    const int sig2X = sig1X + sig1W + 24;
-    const int sig2W = boxX + boxW - sig2X - 16;
+    const int sig1X = midX + px(20);
+    const int sig1W = px(160);
+    const int sig2X = sig1X + sig1W + px(24);
+    const int sig2W = boxX + boxW - sig2X - px(16);
 
-    p.drawText(QRect(sig1X, y, sig1W, 20), Qt::AlignCenter, u"Disetujui Oleh"_s);
-    p.drawText(QRect(sig2X, y, sig2W, 20), Qt::AlignCenter, u"Diterima Oleh,"_s);
+    p.drawText(QRect(sig1X, y, sig1W, px(20)), Qt::AlignCenter, u"Disetujui Oleh"_s);
+    p.drawText(QRect(sig2X, y, sig2W, px(20)), Qt::AlignCenter, u"Diterima Oleh,"_s);
 
     QFont ulFont = bodyFont;
     ulFont.setUnderline(true);
     p.setFont(ulFont);
-    p.drawText(QRect(sig1X, y + 66, sig1W, 20), Qt::AlignCenter, u"Hendro"_s);
+    p.drawText(QRect(sig1X, y + px(66), sig1W, px(20)), Qt::AlignCenter, u"Hendro"_s);
     p.setFont(bodyFont);
-    p.drawText(QRect(sig1X, y + 86, sig1W, 20), Qt::AlignCenter, u"Direktur Utama"_s);
-    p.drawText(QRect(sig2X, y + 66, sig2W, 20), Qt::AlignCenter,
+    p.drawText(QRect(sig1X, y + px(86), sig1W, px(20)), Qt::AlignCenter, u"Direktur Utama"_s);
+    p.drawText(QRect(sig2X, y + px(66), sig2W, px(20)), Qt::AlignCenter,
                (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
 
-    y += 120;
+    y += px(120);
 
     // Outer Border enclosing the entire slip
     p.setPen(blackPen);
@@ -321,12 +366,12 @@ bool ensureWritableOutputDir(const QString& outputPath, QString* errorOut) {
 
 bool renderSlipToRawPdf(const QString& rawPdfPath, const QString& corpName, const QString& branchName,
                         const QString& periodLabel, const QString& batchNumber, const InvoiceSalaryItemRecord* item,
-                        bool isBlankTemplate, const QString& corpId, QString* errorOut) {
+                        bool isBlankTemplate, const QString& corpId, PdfPaperSize paperSize, QString* errorOut) {
     if (!ensureWritableOutputDir(rawPdfPath, errorOut)) {
         return false;
     }
     QPdfWriter writer(rawPdfPath);
-    writer.setPageSize(QPageSize(QPageSize::A4));
+    writer.setPageSize(toQPageSize(paperSize));
     writer.setResolution(150);
 
     QPainter p(&writer);
@@ -341,40 +386,47 @@ bool renderSlipToRawPdf(const QString& rawPdfPath, const QString& corpName, cons
 }
 } // namespace
 
-QImage PdfSlipGenerator::renderBlankPreviewImage(const QString& corpName, const QString& branchName) {
-    QImage img(kA4PreviewWidth, kA4PreviewHeight, QImage::Format_ARGB32_Premultiplied);
+QImage PdfSlipGenerator::renderBlankPreviewImage(const QString& corpName, const QString& branchName,
+                                                 PdfPaperSize paperSize) {
+    const QSize sz = previewCanvasSize(paperSize);
+    QImage img(sz.width(), sz.height(), QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::white);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    renderSlipToPainter(p, kA4PreviewWidth, corpName, branchName, QString(), QString(), nullptr, true);
+    renderSlipToPainter(p, sz.width(), corpName, branchName, QString(), QString(), nullptr, true);
     p.end();
     return img;
 }
 
 QImage PdfSlipGenerator::renderSlipPreviewImage(const InvoiceSalaryRecord& batch, const InvoiceSalaryItemRecord& item,
-                                                const QString& corpName, const QString& branchName) {
-    QImage img(kA4PreviewWidth, kA4PreviewHeight, QImage::Format_ARGB32_Premultiplied);
+                                                const QString& corpName, const QString& branchName,
+                                                PdfPaperSize paperSize) {
+    const QSize sz = previewCanvasSize(paperSize);
+    QImage img(sz.width(), sz.height(), QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::white);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    renderSlipToPainter(p, kA4PreviewWidth, corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false,
+    renderSlipToPainter(p, sz.width(), corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false,
                         batch.corporationId);
     p.end();
     return img;
 }
 
 bool PdfSlipGenerator::generateBlankTemplatePdf(const QString& outputPath, const QString& corpName,
-                                                const QString& branchName, QString* errorOut) {
-    return renderSlipToRawPdf(outputPath, corpName, branchName, QString(), QString(), nullptr, true, {}, errorOut);
+                                                const QString& branchName, QString* errorOut,
+                                                PdfPaperSize paperSize) {
+    return renderSlipToRawPdf(outputPath, corpName, branchName, QString(), QString(), nullptr, true, {}, paperSize,
+                              errorOut);
 }
 
 bool PdfSlipGenerator::generateEncryptedSlipPdf(const InvoiceSalaryRecord& batch, const InvoiceSalaryItemRecord& item,
                                                 const QString& corpName, const QString& branchName,
-                                                const QString& outputPath, QString* errorOut) {
+                                                const QString& outputPath, QString* errorOut,
+                                                PdfPaperSize paperSize) {
     if (!ensureWritableOutputDir(outputPath, errorOut)) {
         return false;
     }
@@ -398,7 +450,7 @@ bool PdfSlipGenerator::generateEncryptedSlipPdf(const InvoiceSalaryRecord& batch
     tempRaw.close();
 
     if (!renderSlipToRawPdf(rawPath, corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false,
-                            batch.corporationId, errorOut)) {
+                            batch.corporationId, paperSize, errorOut)) {
         return false;
     }
 
