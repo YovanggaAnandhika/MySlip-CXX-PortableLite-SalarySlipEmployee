@@ -24,9 +24,11 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -263,7 +265,8 @@ void SalarySlipDetailTab::setupUi() {
     previewScroll_->setWidgetResizable(true);
     previewScroll_->setFrameShape(QFrame::NoFrame);
     previewScroll_->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    previewScroll_->setToolTip(u"Gunakan scroll mouse untuk zoom (tahan Shift untuk geser)"_s);
+    previewScroll_->setToolTip(u"Klik & geser untuk navigasi, scroll mouse untuk zoom (Shift+Scroll untuk geser)"_s);
+    previewScroll_->viewport()->setCursor(Qt::OpenHandCursor);
     previewScroll_->viewport()->installEventFilter(this);
 
     auto* deskWrap = new QWidget(previewScroll_);
@@ -353,6 +356,32 @@ bool SalarySlipDetailTab::eventFilter(QObject* watched, QEvent* event) {
         if (event->type() == QEvent::Resize) {
             if (fitToWidth_ && !previewImage_.isNull()) {
                 updatePreviewPixmap();
+            }
+        } else if (event->type() == QEvent::MouseButtonPress) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton) {
+                panning_ = true;
+                panStartPos_ = me->globalPosition().toPoint();
+                panStartH_ = previewScroll_->horizontalScrollBar()->value();
+                panStartV_ = previewScroll_->verticalScrollBar()->value();
+                previewScroll_->viewport()->setCursor(Qt::ClosedHandCursor);
+                me->accept();
+                return true;
+            }
+        } else if (event->type() == QEvent::MouseMove && panning_) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            const QPoint delta = me->globalPosition().toPoint() - panStartPos_;
+            previewScroll_->horizontalScrollBar()->setValue(panStartH_ - delta.x());
+            previewScroll_->verticalScrollBar()->setValue(panStartV_ - delta.y());
+            me->accept();
+            return true;
+        } else if (event->type() == QEvent::MouseButtonRelease) {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton && panning_) {
+                panning_ = false;
+                previewScroll_->viewport()->setCursor(Qt::OpenHandCursor);
+                me->accept();
+                return true;
             }
         } else if (event->type() == QEvent::Wheel && !previewImage_.isNull()) {
             auto* we = static_cast<QWheelEvent*>(event);

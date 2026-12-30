@@ -5,6 +5,7 @@
 #include "views/theme/SalaryTheme.h"
 
 #include <QImage>
+#include <QPoint>
 #include <QWidget>
 
 class QComboBox;
@@ -61,6 +62,10 @@ private:
     bool fitToWidth_{true};
     double zoomFactor_{1.0};
     modules::salary::PdfPaperSize paperSize_{modules::salary::PdfPaperSize::A4};
+    bool panning_{false};
+    QPoint panStartPos_;
+    int panStartH_{0};
+    int panStartV_{0};
 
     QLabel* headerTitleLbl_{nullptr};
     QLabel* headerSubLbl_{nullptr};

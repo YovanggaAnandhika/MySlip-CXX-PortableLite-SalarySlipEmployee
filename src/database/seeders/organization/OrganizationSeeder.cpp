@@ -39,20 +39,29 @@ DbResult OrganizationSeeder::seedBase(OrgSeedIds& outIds) {
 DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
     auto& db = DatabaseManager::instance();
 
+    QString logoB64;
+    QFile logoFile(u":/icons/hgs_logo.png"_s);
+    if (logoFile.open(QIODevice::ReadOnly)) {
+        logoB64 = QString::fromLatin1(logoFile.readAll().toBase64());
+    }
+
     db.query(u"SELECT id FROM corporations WHERE code='HGS' LIMIT 1;"_s, {},
              [&](sqlite3_stmt* s) { outIds.corpId = DatabaseManager::colText(s, 0); });
     if (outIds.corpId.isEmpty()) {
         outIds.corpId = core::PasswordHasher::generateUuid();
-        QString logoB64;
-        QFile logoFile(u":/icons/hgs_logo.png"_s);
-        if (logoFile.open(QIODevice::ReadOnly)) {
-            logoB64 = QString::fromLatin1(logoFile.readAll().toBase64());
-        }
         auto r = db.execPrepared(
             u"INSERT INTO corporations(id, code, name, npwp, address, phone, email, logo_base64) "
             "VALUES(?, 'HGS', 'PT. HND Gemilang Solusindo', '01.234.567.8-901.000', 'Jl. A. Mappaodang no. 97 Makassar', "
             "'021-5550100', 'hrd@hgs.co.id', ?);"_s,
             {outIds.corpId, logoB64});
+        if (!r.ok) return r;
+    } else {
+        auto r = db.execPrepared(
+            u"UPDATE corporations SET name='PT. HND Gemilang Solusindo', "
+            "address='Jl. A. Mappaodang no. 97 Makassar', "
+            "logo_base64=CASE WHEN COALESCE(logo_base64,'')='' THEN ? ELSE logo_base64 END "
+            "WHERE id=?;"_s,
+            {logoB64, outIds.corpId});
         if (!r.ok) return r;
     }
 

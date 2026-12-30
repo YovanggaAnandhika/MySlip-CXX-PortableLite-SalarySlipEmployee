@@ -40,14 +40,14 @@ namespace {
 QSize previewCanvasSize(PdfPaperSize paperSize) {
     switch (paperSize) {
     case PdfPaperSize::Letter:
-        return {1275, 1650};
+        return {2550, 3300};
     case PdfPaperSize::F4:
-        return {1270, 1949};
+        return {2540, 3898};
     case PdfPaperSize::A5:
-        return {874, 1240};
+        return {1748, 2480};
     case PdfPaperSize::A4:
     default:
-        return {1240, 1754};
+        return {2480, 3508};
     }
 }
 
