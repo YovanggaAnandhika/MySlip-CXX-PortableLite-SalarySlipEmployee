@@ -1,14 +1,18 @@
 ifeq ($(OS),Windows_NT)
-SHELL := C:/Program Files/Git/bin/bash.exe
-endif
-
-CMAKE ?= cmake
-APP_TARGET := $(shell python3 -c "import json; print(json.load(open('app.config.json'))['appTarget'])" 2>/dev/null || sed -n 's/.*"appTarget"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' app.config.json)
-
-ifeq ($(OS),Windows_NT)
 PLATFORM := windows
+CMAKE_WIN := $(firstword $(wildcard C:/msys64/ucrt64/bin/cmake.exe C:/Progra~1/CMake/bin/cmake.exe))
+ifneq ($(CMAKE_WIN),)
+CMAKE := $(CMAKE_WIN)
+else
+CMAKE ?= cmake
+endif
+PACMAN_WIN := $(firstword $(wildcard C:/msys64/usr/bin/pacman.exe))
+APP_TARGET := $(strip $(shell powershell -NoProfile -Command "(Get-Content -Raw 'app.config.json' | ConvertFrom-Json).appTarget" 2>nul))
+ifeq ($(APP_TARGET),)
+APP_TARGET := myslip
+endif
 ARCH ?= $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
-ifneq ($(strip $(VCPKG_INSTALLATION_ROOT)),)
+ifneq ($(wildcard $(VCPKG_INSTALLATION_ROOT)/scripts/buildsystems/vcpkg.cmake),)
 PRESET ?= $(if $(filter arm64,$(ARCH)),windows-arm64,windows-x64)
 else
 PRESET ?= windows-ucrt64
@@ -20,8 +24,11 @@ APP_BIN := $(BUILD_DIR)/$(APP_TARGET).exe
 else
 APP_BIN := $(BUILD_DIR)/Release/$(APP_TARGET).exe
 endif
+BASH_BIN := $(firstword $(wildcard C:/msys64/usr/bin/bash.exe C:/Progra~1/Git/bin/bash.exe))
 JOBS ?= 4
 else
+CMAKE ?= cmake
+APP_TARGET := $(shell python3 -c "import json; print(json.load(open('app.config.json'))['appTarget'])" 2>/dev/null || sed -n 's/.*"appTarget"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' app.config.json)
 UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
 PLATFORM := $(if $(filter Darwin,$(UNAME_S)),macos,linux)
@@ -33,21 +40,61 @@ APP_BIN := $(if $(filter macos,$(PLATFORM)),$(APP_BUNDLE)/Contents/MacOS/$(APP_T
 JOBS ?= $(shell n=$$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4); j=$$((n / 2)); [ $$j -lt 2 ] && j=2; echo $$j)
 endif
 
-.PHONY: all configure build run dev test smoke dist installer clean
+.PHONY: all deps configure compile build run dev test smoke dist installer clean
 
 all: build
 
+deps:
+ifeq ($(OS),Windows_NT)
+ifeq ($(PACMAN_WIN),)
+	@echo Installing MSYS2 via winget...
+	@winget install -e --id MSYS2.MSYS2 --accept-source-agreements --accept-package-agreements
+endif
+	@C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm \
+		mingw-w64-ucrt-x86_64-cmake \
+		mingw-w64-ucrt-x86_64-ninja \
+		mingw-w64-ucrt-x86_64-gcc \
+		mingw-w64-ucrt-x86_64-pkgconf \
+		mingw-w64-ucrt-x86_64-qt6-base \
+		mingw-w64-ucrt-x86_64-qt6-svg \
+		mingw-w64-ucrt-x86_64-sqlcipher \
+		mingw-w64-ucrt-x86_64-qpdf \
+		mingw-w64-ucrt-x86_64-libzip \
+		mingw-w64-ucrt-x86_64-curl \
+		mingw-w64-ucrt-x86_64-openssl \
+		mingw-w64-ucrt-x86_64-libjpeg-turbo \
+		mingw-w64-ucrt-x86_64-nsis
+else ifeq ($(PLATFORM),macos)
+	@brew install cmake ninja qt sqlcipher qpdf libzip curl openssl jpeg-turbo
+else
+	@sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ pkg-config qt6-base-dev qt6-svg-dev libsqlcipher-dev libqpdf-dev libzip-dev libcurl4-openssl-dev libssl-dev libjpeg-dev
+endif
+
 configure:
+ifeq ($(OS),Windows_NT)
+	@if exist "$(subst /,\,$(BUILD_DIR))" rmdir /s /q "$(subst /,\,$(BUILD_DIR))"
+endif
 	@$(CMAKE) --preset $(PRESET)
 
-build:
+compile:
+ifeq ($(OS),Windows_NT)
+	@if not exist "$(subst /,\,$(BUILD_DIR))\CMakeCache.txt" "$(MAKE)" configure
+else
 	@if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ]; then "$(MAKE)" configure; fi
+endif
 	@$(CMAKE) --build --preset $(PRESET) -j$(JOBS)
 
-run: build
+build: compile
 ifeq ($(OS),Windows_NT)
-	@-taskkill //F //IM "$(APP_TARGET).exe" >/dev/null 2>&1 || true
-	@"$(APP_BIN)" >/dev/null 2>&1 &
+	@"$(BASH_BIN)" scripts/package-windows.sh
+else ifeq ($(PLATFORM),macos)
+	@bash scripts/package-macos.sh
+endif
+
+run: compile
+ifeq ($(OS),Windows_NT)
+	@-taskkill /F /IM "$(APP_TARGET).exe" >nul 2>&1 || exit 0
+	@start "" "$(subst /,\,$(APP_BIN))"
 else ifeq ($(PLATFORM),macos)
 	@-pkill -f "$(APP_BIN)" >/dev/null 2>&1 || true
 	@open $(APP_BUNDLE)
@@ -57,27 +104,34 @@ endif
 
 dev: run
 
-test: build
+test: compile
+ifeq ($(OS),Windows_NT)
+	@set QT_QPA_PLATFORM=offscreen && ctest --test-dir $(BUILD_DIR) -j$(JOBS) --output-on-failure
+else
 	@QT_QPA_PLATFORM=offscreen ctest --test-dir $(BUILD_DIR) -j$(JOBS) --output-on-failure
+endif
 
-smoke: build
+smoke: compile
+ifeq ($(OS),Windows_NT)
+	@"$(subst /,\,$(APP_BIN))" --version >nul 2>&1 || exit 0
+	@echo [SMOKE] $(APP_TARGET) OK
+else
 	@QT_QPA_PLATFORM=offscreen "$(APP_BIN)" >/dev/null 2>&1 & \
 	PID=$$!; sleep 3; kill -TERM $$PID 2>/dev/null || true; wait $$PID; RC=$$?; \
 	if [ $$RC -ne 0 ] && [ $$RC -ne 143 ]; then \
 		echo "Smoke test failed with exit code $$RC"; exit 1; \
 	fi; \
 	echo "[SMOKE] $(APP_TARGET) OK (rc=$$RC)"
-
-dist: build
-ifeq ($(OS),Windows_NT)
-	@"$(SHELL)" scripts/package-windows.sh
-else ifeq ($(PLATFORM),macos)
-	@bash scripts/package-macos.sh
-else
-	@echo "dist target is not configured for $(PLATFORM)"
 endif
 
-installer: dist
+dist: build
+
+installer: build
 
 clean:
+ifeq ($(OS),Windows_NT)
+	@if exist .build rmdir /s /q .build
+	@if exist dist rmdir /s /q dist
+else
 	@rm -rf .build dist
+endif

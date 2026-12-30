@@ -23,7 +23,10 @@ UCRT_BIN="C:/msys64/ucrt64/bin"
 WINDEPLOYQT="${UCRT_BIN}/windeployqt6.exe"
 STRIP_BIN="${UCRT_BIN}/strip.exe"
 LDD_BIN="C:/msys64/usr/bin/ldd.exe"
-MAKENSIS="C:/Program Files (x86)/NSIS/makensis.exe"
+MAKENSIS="C:/msys64/ucrt64/bin/makensis.exe"
+if [ ! -f "$MAKENSIS" ]; then
+  MAKENSIS="C:/Program Files (x86)/NSIS/makensis.exe"
+fi
 
 if [ ! -f "$BUILD_EXE" ]; then
   echo "Error: $BUILD_EXE not found. Run 'make build' first." >&2
