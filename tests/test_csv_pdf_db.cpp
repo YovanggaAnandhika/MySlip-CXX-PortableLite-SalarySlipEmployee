@@ -124,6 +124,15 @@ private slots:
         QCOMPARE(slipPreview.width(), 2480);
         QCOMPARE(slipPreview.height(), 3508);
 
+        // Test defaultSlipFilename pattern
+        modules::salary::InvoiceSalaryRecord fnBatch;
+        fnBatch.periodLabel = u"Desember 2026"_s;
+        modules::salary::InvoiceSalaryItemRecord fnItem;
+        fnItem.employeeCode = u"HGS-001"_s;
+        fnItem.employeeName = u"Yovangga Anandhika"_s;
+        QCOMPARE(modules::salary::PdfSlipGenerator::defaultSlipFilename(fnBatch, fnItem),
+                 u"SlipGaji-HGS001-YovanggaAnandhika-Desember_2026.pdf"_s);
+
         // Test defaultSaveFilePath never points to "/"
         const QString defPath = views::ui_utils::defaultSaveFilePath(u"SlipGaji_HGS-034_Desember_2026.pdf"_s);
         QVERIFY(!defPath.startsWith(u"//"_s));

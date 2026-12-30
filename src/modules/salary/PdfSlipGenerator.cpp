@@ -9,6 +9,7 @@
 #include <QPageSize>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QRegularExpression>
 #include <QTemporaryFile>
 #include <cmath>
 #include <qpdf/QPDF.hh>
@@ -34,6 +35,19 @@ QString PdfSlipGenerator::formatBirthDatePassword(const QString& birthDate) {
 QString PdfSlipGenerator::formatCurrencyId(double amount) {
     const QLocale idLocale(QLocale::Indonesian, QLocale::Indonesia);
     return u"Rp %1"_s.arg(idLocale.toString(qRound64(amount)));
+}
+
+QString PdfSlipGenerator::defaultSlipFilename(const InvoiceSalaryRecord& batch, const InvoiceSalaryItemRecord& item) {
+    QString code = item.employeeCode.trimmed();
+    code.remove(QLatin1Char('-')).remove(QLatin1Char(' '));
+    QString name = item.employeeName.trimmed();
+    name.remove(QRegularExpression(u"[^A-Za-z0-9]"_s));
+    QString period = batch.periodLabel.trimmed();
+    period.replace(QLatin1Char(' '), QLatin1Char('_'));
+    if (code.isEmpty()) code = u"EMP"_s;
+    if (name.isEmpty()) name = u"Karyawan"_s;
+    if (period.isEmpty()) period = u"Periode"_s;
+    return u"SlipGaji-%1-%2-%3.pdf"_s.arg(code, name, period);
 }
 
 namespace {

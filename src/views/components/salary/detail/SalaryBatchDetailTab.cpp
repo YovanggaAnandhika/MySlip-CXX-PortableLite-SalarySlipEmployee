@@ -319,7 +319,7 @@ void SalaryBatchDetailTab::onDownloadPdfForItem(const QString& itemId) {
     modules::salary::InvoiceSalaryItemRecord fullItem;
     if (!repo.getItemWithChildren(itemId, fullItem)) return;
 
-    const QString defaultName = u"SlipGaji_%1_%2.pdf"_s.arg(fullItem.employeeCode, batch_.periodLabel).replace(' ', '_');
+    const QString defaultName = modules::salary::PdfSlipGenerator::defaultSlipFilename(batch_, fullItem);
     QString outPath = QFileDialog::getSaveFileName(this, u"Simpan Slip Gaji PDF"_s, defaultSaveFilePath(defaultName),
                                                    u"PDF (*.pdf)"_s);
     if (outPath.isEmpty()) return;
@@ -386,7 +386,7 @@ void SalaryBatchDetailTab::onSendEmailForItem(const QString& itemId) {
         }
     }
 
-    const QString attachName = u"SlipGaji_%1_%2.pdf"_s.arg(fullItem.employeeCode, batch_.periodLabel).replace(' ', '_');
+    const QString attachName = modules::salary::PdfSlipGenerator::defaultSlipFilename(batch_, fullItem);
     const QHash<QString, QString> tplVars{
         {u"nama_karyawan"_s, fullItem.employeeName},
         {u"kode_karyawan"_s, fullItem.employeeCode},

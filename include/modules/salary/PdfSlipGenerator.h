@@ -12,6 +12,7 @@ class PdfSlipGenerator {
 public:
     static QString formatBirthDatePassword(const QString& birthDate);
     static QString formatCurrencyId(double amount);
+    static QString defaultSlipFilename(const InvoiceSalaryRecord& batch, const InvoiceSalaryItemRecord& item);
 
     static QImage renderBlankPreviewImage(const QString& corpName, const QString& branchName,
                                           PdfPaperSize paperSize = PdfPaperSize::A4);
