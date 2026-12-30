@@ -1,12 +1,35 @@
 #include "modules/smtp/SmtpService.h"
 
 #include <QFile>
+#include <QRegularExpression>
 #include <curl/curl.h>
 #include <string>
 
 using namespace Qt::StringLiterals;
 
 namespace salaryreport::modules::smtp {
+
+QString SmtpService::renderTemplate(const QString& tpl, const QHash<QString, QString>& vars) {
+    if (tpl.isEmpty()) return {};
+    static const QRegularExpression rx(uR"(\{\{\s*([a-zA-Z0-9_]+)\s*\}\})"_s);
+    QString out;
+    out.reserve(tpl.size() + 32);
+    qsizetype lastPos = 0;
+    auto it = rx.globalMatch(tpl);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out.append(tpl.mid(lastPos, m.capturedStart() - lastPos));
+        const QString key = m.captured(1).toLower();
+        if (vars.contains(key)) {
+            out.append(vars.value(key));
+        } else {
+            out.append(m.captured(0));
+        }
+        lastPos = m.capturedEnd();
+    }
+    out.append(tpl.mid(lastPos));
+    return out;
+}
 
 EmailSendResult SmtpService::sendSlipEmail(const SmtpConfigRecord& cfg, const QString& toEmail, const QString& toName,
                                            const QString& subject, const QString& bodyText,

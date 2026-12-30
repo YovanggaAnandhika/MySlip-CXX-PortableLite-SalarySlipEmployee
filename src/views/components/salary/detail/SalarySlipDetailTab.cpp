@@ -1,6 +1,7 @@
 #include "views/components/salary/detail/SalarySlipDetailTab.h"
 
 #include "core/async/AsyncTaskRunner.h"
+#include "modules/common/LookupRepository.h"
 #include "modules/salary/PdfSlipGenerator.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
@@ -409,6 +410,17 @@ void SalarySlipDetailTab::loadData() {
         return;
     }
     repo.getBatchById(item_.invoiceSalaryId, batch_);
+    {
+        modules::common::LookupRepository lookup;
+        if (corpName_.trimmed().isEmpty() || corpName_.compare(u"Semua Perusahaan"_s, Qt::CaseInsensitive) == 0) {
+            const QString resolvedCorp = lookup.resolveCorporationNames({batch_.corporationId}).value(batch_.corporationId);
+            if (!resolvedCorp.isEmpty()) corpName_ = resolvedCorp;
+        }
+        if (branchName_.trimmed().isEmpty() || branchName_.compare(u"Semua Cabang"_s, Qt::CaseInsensitive) == 0) {
+            const QString resolvedBranch = lookup.resolveBranchNames({batch_.branchId}).value(batch_.branchId);
+            if (!resolvedBranch.isEmpty()) branchName_ = resolvedBranch;
+        }
+    }
 
     headerTitleLbl_->setText(u"Detail & Preview Slip — %1 (%2)"_s.arg(item_.employeeCode, item_.employeeName));
     headerSubLbl_->setText(u"Batch %1  ·  Periode %2  ·  %3 (%4)"_s.arg(
@@ -769,10 +781,30 @@ void SalarySlipDetailTab::onSendEmail() {
     }
 
     const QString attachName = u"SlipGaji_%1_%2.pdf"_s.arg(item_.employeeCode, batch_.periodLabel).replace(' ', '_');
-    const QString subject = u"Slip Gaji Periode %1 - %2"_s.arg(batch_.periodLabel, item_.employeeName);
-    const QString body = u"Yth. %1,\n\nTerlampir adalah slip gaji Anda untuk periode %2.\n"
-                         "File PDF terproteksi password tanggal lahir Anda dengan format DDMMYYYY.\n\n"
-                         "Hormat kami,\nHRD %3"_s.arg(item_.employeeName, batch_.periodLabel, corpName_);
+    const QHash<QString, QString> tplVars{
+        {u"nama_karyawan"_s, item_.employeeName},
+        {u"kode_karyawan"_s, item_.employeeCode},
+        {u"email_karyawan"_s, targetEmail},
+        {u"divisi"_s, item_.divisionName.isEmpty() ? u"-"_s : item_.divisionName},
+        {u"periode"_s, batch_.periodLabel},
+        {u"no_batch"_s, batch_.batchNumber},
+        {u"perusahaan"_s, corpName_},
+        {u"cabang"_s, branchName_},
+        {u"take_home_pay"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.takeHomePay)},
+        {u"bruto"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.grossTotal)},
+        {u"potongan"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.deductionTotal)},
+        {u"pajak"_s, modules::salary::PdfSlipGenerator::formatCurrencyId(item_.taxTotal + item_.ppnTotal)},
+        {u"tanggal_kirim"_s, QDate::currentDate().toString(u"dd-MM-yyyy"_s)}};
+    const QString subject =
+        !smtpCfg.emailSubjectTemplate.trimmed().isEmpty()
+            ? modules::smtp::SmtpService::renderTemplate(smtpCfg.emailSubjectTemplate, tplVars)
+            : u"Slip Gaji Periode %1 - %2"_s.arg(batch_.periodLabel, item_.employeeName);
+    const QString body =
+        !smtpCfg.emailBodyTemplate.trimmed().isEmpty()
+            ? modules::smtp::SmtpService::renderTemplate(smtpCfg.emailBodyTemplate, tplVars)
+            : u"Yth. %1,\n\nTerlampir adalah slip gaji Anda untuk periode %2.\n"
+              "File PDF terproteksi password tanggal lahir Anda dengan format DDMMYYYY.\n\n"
+              "Hormat kami,\nHRD %3"_s.arg(item_.employeeName, batch_.periodLabel, corpName_);
 
     const QString itemId = item_.id;
     const QString batchId = batch_.id;

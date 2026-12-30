@@ -68,6 +68,7 @@ QPageSize toQPageSize(PdfPaperSize paperSize) {
 struct SlipExtras {
     QString corpName;
     QString corpAddress;
+    QString logoBase64;
     QString jobTitle;
 };
 
@@ -77,11 +78,13 @@ SlipExtras resolveSlipExtras(const QString& corpId, const QString& accountId) {
     if (!db.isOpen()) return ex;
 
     if (!corpId.isEmpty()) {
-        db.query(u"SELECT COALESCE(name,''), COALESCE(address,'') FROM corporations WHERE id=? LIMIT 1;"_s, {corpId},
-                 [&](sqlite3_stmt* s) {
-                     ex.corpName = database::DatabaseManager::colText(s, 0).trimmed();
-                     ex.corpAddress = database::DatabaseManager::colText(s, 1).trimmed();
-                 });
+        db.query(
+            u"SELECT COALESCE(name,''), COALESCE(address,''), COALESCE(logo_base64,'') FROM corporations WHERE id=? LIMIT 1;"_s,
+            {corpId}, [&](sqlite3_stmt* s) {
+                ex.corpName = database::DatabaseManager::colText(s, 0).trimmed();
+                ex.corpAddress = database::DatabaseManager::colText(s, 1).trimmed();
+                ex.logoBase64 = database::DatabaseManager::colText(s, 2).trimmed();
+            });
     }
     if (!accountId.isEmpty()) {
         db.query(
@@ -129,7 +132,13 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const QPen boldPen(QColor(u"#000000"_s), 1.5);
 
     // 1. Header: Logo + Company Name + Address
-    const QImage logo(u":/icons/hgs_logo.png"_s);
+    QImage logo;
+    if (!extras.logoBase64.isEmpty()) {
+        logo.loadFromData(QByteArray::fromBase64(extras.logoBase64.toLatin1()));
+    }
+    if (logo.isNull() && isBlankTemplate) {
+        logo = QImage(u":/icons/hgs_logo.png"_s);
+    }
     int textStartX = boxX + px(16);
     if (!logo.isNull()) {
         const QImage scaled = logo.scaledToHeight(px(74), Qt::SmoothTransformation);
