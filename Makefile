@@ -1,6 +1,7 @@
 ifeq ($(OS),Windows_NT)
 PLATFORM := windows
-CMAKE_WIN := $(firstword $(wildcard C:/msys64/ucrt64/bin/cmake.exe C:/Progra~1/CMake/bin/cmake.exe))
+ARCH ?= $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
+CMAKE_WIN := $(firstword $(wildcard C:/msys64/clangarm64/bin/cmake.exe C:/msys64/ucrt64/bin/cmake.exe C:/Progra~1/CMake/bin/cmake.exe))
 ifneq ($(CMAKE_WIN),)
 CMAKE := $(CMAKE_WIN)
 else
@@ -11,14 +12,16 @@ APP_TARGET := $(strip $(shell powershell -NoProfile -Command "(Get-Content -Raw 
 ifeq ($(APP_TARGET),)
 APP_TARGET := myslip
 endif
-ARCH ?= $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
 ifneq ($(wildcard $(VCPKG_INSTALLATION_ROOT)/scripts/buildsystems/vcpkg.cmake),)
 PRESET ?= $(if $(filter arm64,$(ARCH)),windows-arm64,windows-x64)
 else
-PRESET ?= windows-ucrt64
+PRESET ?= $(if $(filter arm64,$(ARCH)),windows-clangarm64,windows-ucrt64)
 endif
 BUILD_DIR := .build/windows
-ifeq ($(PRESET),windows-ucrt64)
+ifeq ($(PRESET),windows-clangarm64)
+export PATH := C:\msys64\clangarm64\bin;$(PATH)
+APP_BIN := $(BUILD_DIR)/$(APP_TARGET).exe
+else ifeq ($(PRESET),windows-ucrt64)
 export PATH := C:\msys64\ucrt64\bin;$(PATH)
 APP_BIN := $(BUILD_DIR)/$(APP_TARGET).exe
 else
@@ -50,6 +53,23 @@ ifeq ($(PACMAN_WIN),)
 	@echo Installing MSYS2 via winget...
 	@winget install -e --id MSYS2.MSYS2 --accept-source-agreements --accept-package-agreements
 endif
+ifeq ($(ARCH),arm64)
+	@set PATH=C:\msys64\usr\bin;C:\msys64\clangarm64\bin;%PATH% && C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm \
+		mingw-w64-clang-aarch64-cmake \
+		mingw-w64-clang-aarch64-ninja \
+		mingw-w64-clang-aarch64-clang \
+		mingw-w64-clang-aarch64-lld \
+		mingw-w64-clang-aarch64-pkgconf \
+		mingw-w64-clang-aarch64-qt6-base \
+		mingw-w64-clang-aarch64-qt6-svg \
+		mingw-w64-clang-aarch64-sqlcipher \
+		mingw-w64-clang-aarch64-qpdf \
+		mingw-w64-clang-aarch64-libzip \
+		mingw-w64-clang-aarch64-curl \
+		mingw-w64-clang-aarch64-openssl \
+		mingw-w64-clang-aarch64-libjpeg-turbo \
+		mingw-w64-clang-aarch64-nsis
+else
 	@set PATH=C:\msys64\usr\bin;C:\msys64\ucrt64\bin;%PATH% && C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm \
 		mingw-w64-ucrt-x86_64-cmake \
 		mingw-w64-ucrt-x86_64-ninja \
@@ -64,6 +84,7 @@ endif
 		mingw-w64-ucrt-x86_64-openssl \
 		mingw-w64-ucrt-x86_64-libjpeg-turbo \
 		mingw-w64-ucrt-x86_64-nsis
+endif
 else ifeq ($(PLATFORM),macos)
 	@brew install cmake ninja qt sqlcipher qpdf libzip curl openssl jpeg-turbo
 else

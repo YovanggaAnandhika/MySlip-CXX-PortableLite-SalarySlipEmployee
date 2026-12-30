@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export PATH="/usr/bin:/ucrt64/bin:/c/msys64/usr/bin:/c/msys64/ucrt64/bin:${PATH}"
+export PATH="/usr/bin:/clangarm64/bin:/ucrt64/bin:/c/msys64/usr/bin:/c/msys64/clangarm64/bin:/c/msys64/ucrt64/bin:${PATH}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -17,8 +17,12 @@ ORG_NAME="$(read_json_field orgName)"
 CONTACT_EMAIL="$(read_json_field contactEmail)"
 
 ARCH_TAG="windows-x64"
+MSYS_ENV_BIN="C:/msys64/ucrt64/bin"
+CORE_RUNTIME_DLLS="libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll"
 if command -v objdump >/dev/null 2>&1 && objdump -f "$ROOT_DIR/.build/windows/${APP_TARGET}.exe" 2>/dev/null | grep -qi "arm64\|aarch64"; then
   ARCH_TAG="windows-arm64"
+  MSYS_ENV_BIN="C:/msys64/clangarm64/bin"
+  CORE_RUNTIME_DLLS="libc++.dll libunwind.dll libwinpthread-1.dll"
 fi
 
 BUILD_EXE="${ROOT_DIR}/.build/windows/${APP_TARGET}.exe"
@@ -26,11 +30,10 @@ DIST_DIR="${ROOT_DIR}/dist/windows"
 STAGE_DIR="${ROOT_DIR}/.build/windows/.pkg-stage"
 OUT_INSTALLER="${DIST_DIR}/${APP_TARGET}-${ARCH_TAG}-setup.exe"
 
-UCRT_BIN="C:/msys64/ucrt64/bin"
-WINDEPLOYQT="${UCRT_BIN}/windeployqt6.exe"
-STRIP_BIN="${UCRT_BIN}/strip.exe"
+WINDEPLOYQT="${MSYS_ENV_BIN}/windeployqt6.exe"
+STRIP_BIN="${MSYS_ENV_BIN}/strip.exe"
 LDD_BIN="C:/msys64/usr/bin/ldd.exe"
-MAKENSIS="C:/msys64/ucrt64/bin/makensis.exe"
+MAKENSIS="${MSYS_ENV_BIN}/makensis.exe"
 if [ ! -f "$MAKENSIS" ]; then
   MAKENSIS="C:/Program Files (x86)/NSIS/makensis.exe"
 fi
@@ -51,25 +54,25 @@ mkdir -p "$DIST_DIR" "$STAGE_DIR"
 cp "$BUILD_EXE" "$STAGE_DIR/"
 
 echo "[2/5] Running windeployqt6..."
-PATH="/c/msys64/ucrt64/bin:${PATH}" "$WINDEPLOYQT" \
+PATH="${MSYS_ENV_BIN}:${PATH}" "$WINDEPLOYQT" \
   --release \
   --no-translations \
   "$STAGE_DIR/${APP_TARGET}.exe"
 
-echo "[3/5] Collecting MSYS2 UCRT64 runtime DLLs..."
-for core_dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-  if [ -f "${UCRT_BIN}/${core_dll}" ] && [ ! -f "${STAGE_DIR}/${core_dll}" ]; then
-    cp "${UCRT_BIN}/${core_dll}" "${STAGE_DIR}/${core_dll}"
+echo "[3/5] Collecting MSYS2 runtime DLLs (${ARCH_TAG})..."
+for core_dll in $CORE_RUNTIME_DLLS; do
+  if [ -f "${MSYS_ENV_BIN}/${core_dll}" ] && [ ! -f "${STAGE_DIR}/${core_dll}" ]; then
+    cp "${MSYS_ENV_BIN}/${core_dll}" "${STAGE_DIR}/${core_dll}"
   fi
 done
 
 copy_ucrt_deps() {
   local target="$1"
-  PATH="/c/msys64/ucrt64/bin:${PATH}" "$LDD_BIN" "$target" 2>/dev/null \
+  PATH="${MSYS_ENV_BIN}:${PATH}" "$LDD_BIN" "$target" 2>/dev/null \
     | awk '/=>/ { print $1 }' \
     | sort -u \
     | while read -r dll_name; do
-        local src="${UCRT_BIN}/${dll_name}"
+        local src="${MSYS_ENV_BIN}/${dll_name}"
         if [ -f "$src" ] && [ ! -f "$STAGE_DIR/$dll_name" ]; then
           cp "$src" "$STAGE_DIR/$dll_name"
         fi

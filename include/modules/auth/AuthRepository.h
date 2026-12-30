@@ -1,6 +1,7 @@
 #pragma once
 
 #include "database/DatabaseManager.h"
+#include "modules/auth/AccountSpreadsheetImporter.h"
 #include "modules/auth/AuthModels.h"
 #include "modules/common/PagedResult.h"
 
@@ -16,6 +17,8 @@ public:
     database::DbResult updateAccount(const AccountRecord& acc, const QString& newPasswordHashIfAny, const QStringList& roleIds);
     database::DbResult updateSelfProfile(const QString& accountId, const QString& fullName, const QString& username,
                                          const QString& currentPassword, const QString& newPassword);
+    AccountImportSummary importAccountsAtomic(const QString& corpId, const QString& branchId,
+                                              const QVector<AccountImportRow>& rows);
     database::DbResult deleteAccount(const QString& id);
 
     QVector<RoleRecord> listRoles(const QString& corpId, const QString& branchId) const;

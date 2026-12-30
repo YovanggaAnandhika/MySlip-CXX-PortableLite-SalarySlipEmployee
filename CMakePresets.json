@@ -57,6 +57,20 @@
       }
     },
     {
+      "name": "windows-clangarm64",
+      "displayName": "Windows ARM64 (MSYS2 CLANGARM64 + Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/.build/windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "C:/msys64/clangarm64/bin/clang++.exe",
+        "CMAKE_MAKE_PROGRAM": "C:/msys64/clangarm64/bin/ninja.exe",
+        "CMAKE_PREFIX_PATH": "C:/msys64/clangarm64",
+        "PKG_CONFIG_EXECUTABLE": "C:/msys64/clangarm64/bin/pkgconf.exe",
+        "Qt6_DIR": "C:/msys64/clangarm64/lib/cmake/Qt6"
+      }
+    },
+    {
       "name": "macos-release",
       "displayName": "macOS Release",
       "binaryDir": "${sourceDir}/.build/macos",
@@ -70,6 +84,7 @@
     { "name": "windows-x64", "configurePreset": "windows-x64", "configuration": "Release", "jobs": 4 },
     { "name": "windows-arm64", "configurePreset": "windows-arm64", "configuration": "Release", "jobs": 4 },
     { "name": "windows-ucrt64", "configurePreset": "windows-ucrt64", "jobs": 4 },
+    { "name": "windows-clangarm64", "configurePreset": "windows-clangarm64", "jobs": 4 },
     { "name": "macos-release", "configurePreset": "macos-release", "jobs": 4 }
   ]
 }
