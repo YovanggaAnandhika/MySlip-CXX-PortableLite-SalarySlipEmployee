@@ -420,9 +420,8 @@ void SalarySlipDetailTab::loadData() {
                                               : u"Terproteksi Password Tgl Lahir (DDMMYYYY)"_s);
     }
 
-    previewImage_ = modules::salary::PdfSlipGenerator::renderSlipPreviewImage(batch_, item_, corpName_, branchName_);
     rebuildDetailSheet();
-    updatePreviewPixmap();
+    refreshPreviewImage();
 }
 
 void SalarySlipDetailTab::rebuildDetailSheet() {
