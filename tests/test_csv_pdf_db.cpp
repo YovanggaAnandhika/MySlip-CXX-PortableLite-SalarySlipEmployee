@@ -115,14 +115,14 @@ private slots:
         // Test Preview Image rendering (blank & slip A4)
         const QImage blankPreview = modules::salary::PdfSlipGenerator::renderBlankPreviewImage(corp.name, branch.name);
         QVERIFY(!blankPreview.isNull());
-        QCOMPARE(blankPreview.width(), 1240);
-        QCOMPARE(blankPreview.height(), 1754);
+        QCOMPARE(blankPreview.width(), 2480);
+        QCOMPARE(blankPreview.height(), 3508);
 
         const QImage slipPreview =
             modules::salary::PdfSlipGenerator::renderSlipPreviewImage(batch, loaded, corp.name, branch.name);
         QVERIFY(!slipPreview.isNull());
-        QCOMPARE(slipPreview.width(), 1240);
-        QCOMPARE(slipPreview.height(), 1754);
+        QCOMPARE(slipPreview.width(), 2480);
+        QCOMPARE(slipPreview.height(), 3508);
 
         // Test defaultSaveFilePath never points to "/"
         const QString defPath = views::ui_utils::defaultSaveFilePath(u"SlipGaji_HGS-034_Desember_2026.pdf"_s);
