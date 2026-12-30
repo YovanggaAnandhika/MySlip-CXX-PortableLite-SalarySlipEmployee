@@ -321,9 +321,16 @@ private slots:
         modules::organization::OrganizationRepository orgRepo;
         const auto corps = orgRepo.listCorporations();
         QVERIFY(!corps.isEmpty());
-        QVERIFY(!corps.first().logoBase64.isEmpty());
+        modules::organization::CorporationRecord corp;
+        for (const auto& c : corps) {
+            if (c.code == u"HGS"_s) {
+                corp = c;
+                break;
+            }
+        }
+        QVERIFY(!corp.id.isEmpty());
+        QVERIFY(!corp.logoBase64.isEmpty());
 
-        auto corp = corps.first();
         corp.name = u"PT Logo Custom Mandiri"_s;
         QVERIFY(orgRepo.upsertCorporation(corp).ok);
 
