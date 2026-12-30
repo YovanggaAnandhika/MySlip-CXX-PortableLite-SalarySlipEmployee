@@ -9,6 +9,7 @@
 #include "modules/salary/SalaryCsvParser.h"
 #include "modules/salary/SalaryRepository.h"
 #include "modules/smtp/SmtpConfigRepository.h"
+#include "modules/smtp/SmtpService.h"
 #include "views/components/common/PaginationBar.h"
 #include "views/components/common/WorkspaceUiUtils.h"
 
@@ -305,6 +306,72 @@ private slots:
         const auto allSmtp = modules::smtp::SmtpConfigRepository().listConfigs(QString(), QString());
         QVERIFY(!allSmtp.isEmpty());
         QVERIFY(!lookup.resolveCorporationNames({allSmtp.first().corporationId}).value(allSmtp.first().corporationId).isEmpty());
+
+        db.close();
+    }
+
+    void testCorporationLogoAndSmtpTemplate() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"test_logo_smtp.db"_s), u"TestLogo123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedDemo().ok);
+
+        modules::organization::OrganizationRepository orgRepo;
+        const auto corps = orgRepo.listCorporations();
+        QVERIFY(!corps.isEmpty());
+        QVERIFY(!corps.first().logoBase64.isEmpty());
+
+        auto corp = corps.first();
+        corp.name = u"PT Logo Custom Mandiri"_s;
+        QVERIFY(orgRepo.upsertCorporation(corp).ok);
+
+        const auto branches = orgRepo.listBranches(corp.id);
+        QVERIFY(!branches.isEmpty());
+
+        modules::smtp::SmtpConfigRepository smtpRepo;
+        modules::smtp::SmtpConfigRecord smtp;
+        smtp.corporationId = corp.id;
+        smtp.branchId = branches.first().id;
+        smtp.name = u"Custom Tpl"_s;
+        smtp.host = u"smtp.example.com"_s;
+        smtp.fromEmail = u"payroll@example.com"_s;
+        smtp.emailSubjectTemplate = u"Slip {{periode}} - {{nama_karyawan}} ({{perusahaan}})"_s;
+        smtp.emailBodyTemplate = u"Halo {{nama_karyawan}}, THP Anda {{take_home_pay}} dari {{perusahaan}}."_s;
+        QVERIFY(smtpRepo.upsertConfig(smtp).ok);
+
+        const auto loadedSmtp = smtpRepo.listConfigs(corp.id, branches.first().id);
+        bool foundTpl = false;
+        for (const auto& s : loadedSmtp) {
+            if (s.id == smtp.id) {
+                foundTpl = true;
+                QCOMPARE(s.emailSubjectTemplate, smtp.emailSubjectTemplate);
+                QCOMPARE(s.emailBodyTemplate, smtp.emailBodyTemplate);
+            }
+        }
+        QVERIFY(foundTpl);
+
+        const QString renderedSubj = modules::smtp::SmtpService::renderTemplate(
+            smtp.emailSubjectTemplate, {{u"periode"_s, u"Desember 2026"_s},
+                                        {u"nama_karyawan"_s, u"Budi"_s},
+                                        {u"perusahaan"_s, corp.name}});
+        QCOMPARE(renderedSubj, u"Slip Desember 2026 - Budi (PT Logo Custom Mandiri)"_s);
+
+        modules::salary::InvoiceSalaryRecord batch;
+        batch.corporationId = corp.id;
+        batch.branchId = branches.first().id;
+        batch.periodLabel = u"Desember 2026"_s;
+        modules::salary::InvoiceSalaryItemRecord item;
+        item.corporationId = corp.id;
+        item.branchId = branches.first().id;
+        item.employeeCode = u"EMP-1"_s;
+        item.employeeName = u"Budi"_s;
+        item.grossTotal = 5000000.0;
+        item.takeHomePay = 5000000.0;
+        const QImage preview = modules::salary::PdfSlipGenerator::renderSlipPreviewImage(
+            batch, item, u"Semua Perusahaan"_s, u"Semua Cabang"_s, modules::salary::PdfPaperSize::A4);
+        QVERIFY(!preview.isNull());
 
         db.close();
     }

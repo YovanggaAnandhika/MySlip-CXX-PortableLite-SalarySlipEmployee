@@ -17,6 +17,7 @@
 #include "views/dialogs/salary/SendEmailConfirmDialog.h"
 
 #include <QComboBox>
+#include <QDate>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
