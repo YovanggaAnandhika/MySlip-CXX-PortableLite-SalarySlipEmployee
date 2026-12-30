@@ -544,7 +544,7 @@ void SalarySlipDetailTab::rebuildDetailSheet() {
         {u"Kehadiran"_s, u"%1 Hari"_s.arg(item_.attendanceDays, 0, 'f', 0)},
         {u"Email Slip"_s, item_.employeeEmail.isEmpty() ? u"-"_s : item_.employeeEmail},
         {u"Tanggal Lahir"_s, item_.birthDate.isEmpty() ? u"Belum diisi"_s : item_.birthDate},
-        {u"Password PDF"_s, pw.isEmpty() ? u"Belum valid (isi tgl lahir)"_s : u"DDMMYYYY (%1)"_s.arg(pw)},
+        {u"Password PDF"_s, pw.isEmpty() ? u"Belum valid (isi tgl lahir)"_s : pw},
         {u"Status Email"_s, item_.emailSentAt.isEmpty() ? item_.emailStatus
                                                         : u"%1 (%2)"_s.arg(item_.emailStatus, item_.emailSentAt.left(16))},
     };
@@ -574,8 +574,32 @@ void SalarySlipDetailTab::rebuildDetailSheet() {
             vLbl->setStyleSheet(u"font-size: 12px; font-weight: 700;"_s);
         }
         vLbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        target->addWidget(kLbl, r, 0, Qt::AlignTop | Qt::AlignLeft);
-        target->addWidget(vLbl, r, 1, Qt::AlignTop | Qt::AlignLeft);
+        target->addWidget(kLbl, r, 0, Qt::AlignVCenter | Qt::AlignLeft);
+        if (metaFields[i].first == u"Password PDF"_s && !pw.isEmpty()) {
+            auto* pwWrap = new QWidget(detailCanvas_);
+            auto* pwRow = new QHBoxLayout(pwWrap);
+            pwRow->setContentsMargins(0, 0, 0, 0);
+            pwRow->setSpacing(6);
+            auto* copyPwBtn = new QPushButton(pwWrap);
+            copyPwBtn->setIcon(makeMenuIcon(MenuIconKind::Copy, c.textSecondary));
+            copyPwBtn->setIconSize(QSize(14, 14));
+            copyPwBtn->setFixedSize(22, 22);
+            copyPwBtn->setCursor(Qt::PointingHandCursor);
+            copyPwBtn->setToolTip(u"Salin Password PDF"_s);
+            copyPwBtn->setStyleSheet(
+                u"QPushButton { border: none; background: transparent; border-radius: 4px; }"
+                "QPushButton:hover { background: rgba(148,163,184,0.18); }"_s);
+            connect(copyPwBtn, &QPushButton::clicked, pwWrap, [pw, copyPwBtn]() {
+                QGuiApplication::clipboard()->setText(pw);
+                copyPwBtn->setToolTip(u"Password disalin!"_s);
+            });
+            pwRow->addWidget(vLbl);
+            pwRow->addWidget(copyPwBtn);
+            pwRow->addStretch(1);
+            target->addWidget(pwWrap, r, 1, Qt::AlignVCenter | Qt::AlignLeft);
+        } else {
+            target->addWidget(vLbl, r, 1, Qt::AlignVCenter | Qt::AlignLeft);
+        }
     }
     infoRow->addLayout(leftGrid, 1);
     infoRow->addLayout(rightGrid, 1);
