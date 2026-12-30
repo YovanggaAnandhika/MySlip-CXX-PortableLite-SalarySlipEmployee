@@ -29,6 +29,8 @@ signals:
 
 private:
     void openForm(const modules::auth::AccountRecord* existing = nullptr);
+    void onExportExcel();
+    void onImportExcel();
     QString corpId_;
     QString branchId_;
     ThemeMode mode_;

@@ -2,9 +2,13 @@
 
 #include "core/async/AsyncTaskRunner.h"
 #include "core/crypto/PasswordHasher.h"
+#include "modules/auth/AccountSpreadsheetImporter.h"
 #include "modules/auth/AuthRepository.h"
+#include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/organization/OrganizationRepository.h"
+#include "modules/salary/SalaryXlsxCodec.h"
+#include "views/components/auth/AccountExcelImportTab.h"
 #include "views/components/common/PaginationBar.h"
 #include "views/components/common/RelationSuggestInput.h"
 #include "views/components/common/WorkspaceUiUtils.h"
@@ -12,7 +16,9 @@
 #include "views/dialogs/common/FramelessModalDialog.h"
 #include "views/theme/HiDpiIconFactory.h"
 
+#include <QFileDialog>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -59,6 +65,22 @@ AccountListPage::AccountListPage(const QString& corpId, const QString& branchId,
         {{u"master.account.manage"_s, u"auth.account.create"_s},
          {u"master.account.manage"_s, u"auth.account.edit"_s},
          {u"master.account.manage"_s, u"auth.account.delete"_s}});
+
+    if (auto* headerBar = findChild<QWidget*>(u"PanelHeaderBar"_s)) {
+        if (auto* barLay = qobject_cast<QHBoxLayout*>(headerBar->layout())) {
+            auto* exportBtn = createIconActionBtn(MenuIconKind::DownloadPdf,
+                                                  u"Export Data Karyawan / Template Excel (.xlsx)"_s, headerBar);
+            auto* importBtn =
+                createIconActionBtn(MenuIconKind::UploadCsv, u"Import Karyawan dari Excel (.xlsx / .xls)"_s, headerBar);
+            connect(exportBtn, &QPushButton::clicked, this, &AccountListPage::onExportExcel);
+            connect(importBtn, &QPushButton::clicked, this, &AccountListPage::onImportExcel);
+            const bool canImport = modules::auth::AuthService::hasAnyPermission(
+                {u"master.account.manage"_s, u"auth.account.create"_s, u"auth.account.edit"_s});
+            importBtn->setVisible(canImport);
+            barLay->insertWidget(1, exportBtn);
+            barLay->insertWidget(2, importBtn);
+        }
+    }
     refresh();
 }
 
@@ -247,6 +269,88 @@ void AccountListPage::openForm(const modules::auth::AccountRecord* existing) {
                     });
             });
     emit openFormTabRequested(key, title, host);
+}
+
+void AccountListPage::onExportExcel() {
+    QString outPath = QFileDialog::getSaveFileName(this, u"Export Data Karyawan (.xlsx)"_s,
+                                                   defaultSaveFilePath(u"Data_Karyawan.xlsx"_s),
+                                                   u"Excel Workbook (*.xlsx)"_s);
+    if (outPath.isEmpty()) return;
+    if (!outPath.endsWith(u".xlsx"_s, Qt::CaseInsensitive)) outPath += u".xlsx"_s;
+
+    core::AsyncTaskRunner::run(
+        this,
+        [corpId = corpId_, branchId = branchId_, outPath]() -> QString {
+            modules::auth::AuthRepository authRepo;
+            const auto accounts = authRepo.listAccounts(corpId, branchId);
+            modules::organization::OrganizationRepository orgRepo;
+            QHash<QString, QString> deptMap, divMap, jobMap;
+            for (const auto& d : orgRepo.listDepartments(corpId, branchId)) deptMap.insert(d.id, d.name);
+            for (const auto& d : orgRepo.listDivisions(corpId, branchId)) divMap.insert(d.id, d.name);
+            for (const auto& j : orgRepo.listJobTitles(corpId, branchId)) jobMap.insert(j.id, j.name);
+
+            QStringList accIds;
+            for (const auto& a : accounts) accIds.append(a.id);
+            const auto roleMap = modules::common::LookupRepository().resolveAccountRoleNames(accIds);
+
+            QVector<QStringList> rows;
+            rows.reserve(accounts.size());
+            for (const auto& a : accounts) {
+                const QString roleStr = roleMap.value(a.id).isEmpty() ? u"EMPLOYEE"_s : roleMap.value(a.id).first();
+                rows.append({
+                    a.employeeCode,
+                    a.username,
+                    a.fullName,
+                    a.email,
+                    a.birthDate,
+                    deptMap.value(a.departmentId),
+                    divMap.value(a.divisionId),
+                    jobMap.value(a.jobTitleId),
+                    roleStr,
+                    QString(),
+                    a.isActive ? u"YA"_s : u"TIDAK"_s,
+                });
+            }
+            if (rows.isEmpty()) {
+                rows.append({u"EMP-001"_s, u"emp_001"_s, u"Contoh Karyawan"_s, u"emp001@example.com"_s,
+                             u"1995-05-15"_s, u"Teknologi & Produk"_s, u"IT"_s, u"Software Engineer"_s,
+                             u"EMPLOYEE"_s, QString(), u"YA"_s});
+            }
+
+            QString err;
+            if (!modules::salary::SalaryXlsxCodec::writeTemplateXlsx(
+                    outPath, modules::auth::AccountSpreadsheetImporter::standardHeaders(), rows, &err)) {
+                return err.isEmpty() ? u"Gagal menyimpan file Excel."_s : err;
+            }
+            return {};
+        },
+        [this, outPath](const QString& err) {
+            if (!err.isEmpty()) {
+                FramelessModalDialog::notice(u"Gagal Export Excel"_s, err, mode_, this);
+                return;
+            }
+            FramelessModalDialog::notice(u"Export Berhasil"_s, u"Data karyawan disimpan ke:\n%1"_s.arg(outPath), mode_,
+                                         this);
+        });
+}
+
+void AccountListPage::onImportExcel() {
+    QString targetCorpId;
+    QString targetBranchId;
+    if (!ensureTenantForAction(corpId_, branchId_, targetCorpId, targetBranchId, mode_, this, true)) {
+        return;
+    }
+
+    const QString tabKey = u"import:accounts:%1:%2"_s.arg(targetCorpId, targetBranchId);
+    auto* tab = new AccountExcelImportTab(targetCorpId, targetBranchId, mode_, this);
+    QPointer<AccountListPage> self(this);
+    connect(tab, &AccountExcelImportTab::importCompleted, this, [self]() {
+        if (self) self->refresh();
+    });
+    connect(tab, &AccountExcelImportTab::closeRequested, this, [self, tabKey]() {
+        if (self) emit self->closeFormTabRequested(tabKey);
+    });
+    emit openFormTabRequested(tabKey, u"Import Excel Karyawan"_s, tab);
 }
 
 } // namespace salaryreport::views::auth
