@@ -121,12 +121,27 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const int midX = boxX + boxW / 2;
     int y = topY;
 
-    QFont corpFont(u"Times New Roman"_s, qMax(10, qRound(18 * s)), QFont::Bold);
-    QFont addrFont(u"Helvetica"_s, qMax(6, qRound(9 * s)), QFont::Normal);
-    QFont titleFont(u"Helvetica"_s, qMax(7, qRound(11 * s)), QFont::Bold);
-    QFont secFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Bold);
-    QFont bodyFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Normal);
-    QFont boldFont(u"Helvetica"_s, qMax(6, qRound(8 * s)), QFont::Bold);
+    QFont corpFont(u"Times New Roman"_s);
+    corpFont.setBold(true);
+    corpFont.setPixelSize(px(24));
+
+    QFont addrFont(u"Helvetica"_s);
+    addrFont.setPixelSize(px(12));
+
+    QFont titleFont(u"Helvetica"_s);
+    titleFont.setBold(true);
+    titleFont.setPixelSize(px(15));
+
+    QFont secFont(u"Helvetica"_s);
+    secFont.setBold(true);
+    secFont.setPixelSize(px(11));
+
+    QFont bodyFont(u"Helvetica"_s);
+    bodyFont.setPixelSize(px(11));
+
+    QFont boldFont(u"Helvetica"_s);
+    boldFont.setBold(true);
+    boldFont.setPixelSize(px(11));
 
     const QPen blackPen(QColor(u"#000000"_s), 1);
     const QPen boldPen(QColor(u"#000000"_s), 1.5);
@@ -183,8 +198,8 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const int leftLblX = boxX + px(10);
     const int leftColX = boxX + px(145);
     const int leftValX = boxX + px(160);
-    const int rightLblX = boxX + static_cast<int>(boxW * 0.57);
-    const int rightColX = rightLblX + px(140);
+    const int rightLblX = boxX + static_cast<int>(boxW * 0.55);
+    const int rightColX = rightLblX + px(145);
     const int rightValX = rightColX + px(15);
     const int infoRowH = px(16);
 
