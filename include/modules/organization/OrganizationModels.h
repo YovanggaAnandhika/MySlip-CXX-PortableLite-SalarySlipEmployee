@@ -12,6 +12,7 @@ struct CorporationRecord {
     QString address;
     QString phone;
     QString email;
+    QString logoBase64;
     bool isActive{true};
 };
 

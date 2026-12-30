@@ -2,6 +2,7 @@
 
 #include "core/crypto/PasswordHasher.h"
 
+#include <QFile>
 #include <sqlite3.h>
 
 using namespace Qt::StringLiterals;
@@ -42,10 +43,16 @@ DbResult OrganizationSeeder::seedDemo(OrgSeedIds& outIds) {
              [&](sqlite3_stmt* s) { outIds.corpId = DatabaseManager::colText(s, 0); });
     if (outIds.corpId.isEmpty()) {
         outIds.corpId = core::PasswordHasher::generateUuid();
+        QString logoB64;
+        QFile logoFile(u":/icons/hgs_logo.png"_s);
+        if (logoFile.open(QIODevice::ReadOnly)) {
+            logoB64 = QString::fromLatin1(logoFile.readAll().toBase64());
+        }
         auto r = db.execPrepared(
-            u"INSERT INTO corporations(id, code, name, npwp, address, phone, email) "
-            "VALUES(?, 'HGS', 'PT HGS Indonesia', '01.234.567.8-901.000', 'Jl. Sudirman Kav. 52, Jakarta', '021-5550100', 'hrd@hgs.co.id');"_s,
-            {outIds.corpId});
+            u"INSERT INTO corporations(id, code, name, npwp, address, phone, email, logo_base64) "
+            "VALUES(?, 'HGS', 'PT HGS Indonesia', '01.234.567.8-901.000', 'Jl. Sudirman Kav. 52, Jakarta', "
+            "'021-5550100', 'hrd@hgs.co.id', ?);"_s,
+            {outIds.corpId, logoB64});
         if (!r.ok) return r;
     }
 

@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS smtp_configs (
     from_name TEXT DEFAULT '',
     from_email TEXT NOT NULL,
     reply_to TEXT DEFAULT '',
+    email_subject_template TEXT DEFAULT '',
+    email_body_template TEXT DEFAULT '',
     is_default INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),

@@ -17,6 +17,8 @@ struct SmtpConfigRecord {
     QString fromName;
     QString fromEmail;
     QString replyTo;
+    QString emailSubjectTemplate;
+    QString emailBodyTemplate;
     bool isDefault{false};
     bool isActive{true};
 };

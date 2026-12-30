@@ -11,11 +11,15 @@
 
 #include <QComboBox>
 #include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QVBoxLayout>
 
 using namespace Qt::StringLiterals;
 using namespace salaryreport::views::ui_utils;
@@ -139,11 +143,70 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
     f.grid->addWidget(makeFieldBlock(u"Reply-To"_s, replyToE, f.body), 4, 0);
     f.grid->addWidget(makeToggleBlock(u"Profil Utama"_s, defSwitch, f.body), 4, 1);
 
+    auto* subjE = new QLineEdit(isEdit ? existing->emailSubjectTemplate : QString(), f.body);
+    subjE->setPlaceholderText(u"Default: Slip Gaji Periode {{periode}} - {{nama_karyawan}}"_s);
+    auto* bodyE = new QPlainTextEdit(isEdit ? existing->emailBodyTemplate : QString(), f.body);
+    bodyE->setPlaceholderText(
+        u"Default:\nYth. {{nama_karyawan}},\n\nTerlampir adalah slip gaji Anda untuk periode {{periode}}.\n"
+        "File PDF terproteksi password tanggal lahir Anda dengan format DDMMYYYY.\n\n"
+        "Hormat kami,\nHRD {{perusahaan}}"_s);
+    bodyE->setMinimumHeight(130);
+
+    auto* varWrap = new QWidget(f.body);
+    auto* varCol = new QVBoxLayout(varWrap);
+    varCol->setContentsMargins(0, 0, 0, 0);
+    varCol->setSpacing(6);
+    static const QStringList kVars{
+        u"{{nama_karyawan}}"_s, u"{{kode_karyawan}}"_s, u"{{email_karyawan}}"_s, u"{{divisi}}"_s,
+        u"{{periode}}"_s,       u"{{no_batch}}"_s,      u"{{perusahaan}}"_s,     u"{{cabang}}"_s,
+        u"{{take_home_pay}}"_s, u"{{bruto}}"_s,         u"{{potongan}}"_s,       u"{{pajak}}"_s,
+        u"{{tanggal_kirim}}"_s};
+    auto* focusTarget = new QPointer<QWidget>(bodyE);
+    connect(formHost, &QObject::destroyed, formHost, [focusTarget]() { delete focusTarget; });
+    auto* subjFilter = new QObject(formHost);
+    Q_UNUSED(subjFilter);
+    connect(subjE, &QLineEdit::selectionChanged, formHost, [focusTarget, subjE]() { *focusTarget = subjE; });
+    connect(subjE, &QLineEdit::cursorPositionChanged, formHost, [focusTarget, subjE](int, int) { *focusTarget = subjE; });
+    connect(bodyE, &QPlainTextEdit::cursorPositionChanged, formHost, [focusTarget, bodyE]() { *focusTarget = bodyE; });
+
+    for (int row = 0; row < 2; ++row) {
+        auto* chipRow = new QHBoxLayout();
+        chipRow->setContentsMargins(0, 0, 0, 0);
+        chipRow->setSpacing(6);
+        const int start = row * 7;
+        const int end = qMin(kVars.size(), start + 7);
+        for (int i = start; i < end; ++i) {
+            const QString varToken = kVars[i];
+            auto* chip = new QPushButton(varToken, varWrap);
+            chip->setCursor(Qt::PointingHandCursor);
+            chip->setFixedHeight(24);
+            chip->setStyleSheet(
+                u"QPushButton { padding: 2px 8px; font-size: 11px; border-radius: 5px; "
+                "border: 1px solid rgba(148,163,184,0.35); }"_s);
+            connect(chip, &QPushButton::clicked, formHost, [varToken, focusTarget, subjE, bodyE]() {
+                if (*focusTarget == subjE) {
+                    subjE->insert(varToken);
+                    subjE->setFocus();
+                } else {
+                    bodyE->insertPlainText(varToken);
+                    bodyE->setFocus();
+                }
+            });
+            chipRow->addWidget(chip);
+        }
+        chipRow->addStretch(1);
+        varCol->addLayout(chipRow);
+    }
+
+    f.grid->addWidget(makeFieldBlock(u"Template Subjek Email (Opsional)"_s, subjE, f.body), 5, 0, 1, 2);
+    f.grid->addWidget(makeFieldBlock(u"Sisipkan Variabel"_s, varWrap, f.body), 6, 0, 1, 2);
+    f.grid->addWidget(makeFieldBlock(u"Template Isi Email (Opsional)"_s, bodyE, f.body), 7, 0, 1, 2);
+
     const QString existId = isEdit ? existing->id : QString();
     QPointer<SmtpConfigPanel> self(this);
     connect(f.submitButton, &QPushButton::clicked, formHost,
             [self, formHost, existId, tabKey, corpId = targetCorpId, branchId = targetBranchId, nameE, hostE, portS, encC,
-             userE, passE, fromNameE, fromEmailE, replyToE, defSwitch, mode = mode_]() {
+             userE, passE, fromNameE, fromEmailE, replyToE, subjE, bodyE, defSwitch, mode = mode_]() {
                 if (hostE->text().trimmed().isEmpty() || fromEmailE->text().trimmed().isEmpty()) {
                     FramelessModalDialog::notice(u"Validasi"_s, u"Host SMTP dan Email Pengirim wajib diisi."_s, mode,
                                                  formHost);
@@ -162,6 +225,8 @@ void SmtpConfigPanel::openSmtpFormTab(const modules::smtp::SmtpConfigRecord* exi
                 cfg.fromName = fromNameE->text();
                 cfg.fromEmail = fromEmailE->text();
                 cfg.replyTo = replyToE->text();
+                cfg.emailSubjectTemplate = subjE->text();
+                cfg.emailBodyTemplate = bodyE->toPlainText();
                 cfg.isDefault = defSwitch->isChecked();
                 const auto res = modules::smtp::SmtpConfigRepository().upsertConfig(cfg);
                 if (!res.ok) {

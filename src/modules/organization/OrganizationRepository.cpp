@@ -26,8 +26,8 @@ PagedResult<CorporationRecord> OrganizationRepository::listCorporationsPaged(int
     PagedResult<CorporationRecord> res;
     res.totalCount = countTable(u"corporations"_s, {});
     QString sql =
-        u"SELECT id, code, name, COALESCE(npwp,''), COALESCE(address,''), COALESCE(phone,''), COALESCE(email,''), is_active "
-        "FROM corporations ORDER BY code ASC"_s;
+        u"SELECT id, code, name, COALESCE(npwp,''), COALESCE(address,''), COALESCE(phone,''), COALESCE(email,''), "
+        "COALESCE(logo_base64,''), is_active FROM corporations ORDER BY code ASC"_s;
     QVector<QVariant> params;
     if (limit > 0) {
         sql += u" LIMIT ? OFFSET ?"_s;
@@ -42,7 +42,8 @@ PagedResult<CorporationRecord> OrganizationRepository::listCorporationsPaged(int
         r.address = DatabaseManager::colText(s, 4);
         r.phone = DatabaseManager::colText(s, 5);
         r.email = DatabaseManager::colText(s, 6);
-        r.isActive = DatabaseManager::colInt(s, 7) == 1;
+        r.logoBase64 = DatabaseManager::colText(s, 7);
+        r.isActive = DatabaseManager::colInt(s, 8) == 1;
         res.items.append(r);
     });
     return res;
@@ -51,13 +52,13 @@ PagedResult<CorporationRecord> OrganizationRepository::listCorporationsPaged(int
 database::DbResult OrganizationRepository::upsertCorporation(CorporationRecord& corp) {
     if (corp.id.isEmpty()) corp.id = core::PasswordHasher::generateUuid();
     return DatabaseManager::instance().execPrepared(
-        u"INSERT INTO corporations(id, code, name, npwp, address, phone, email, is_active) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+        u"INSERT INTO corporations(id, code, name, npwp, address, phone, email, logo_base64, is_active) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET code=excluded.code, name=excluded.name, npwp=excluded.npwp, "
-        "address=excluded.address, phone=excluded.phone, email=excluded.email, is_active=excluded.is_active, "
-        "updated_at=datetime('now');"_s,
+        "address=excluded.address, phone=excluded.phone, email=excluded.email, logo_base64=excluded.logo_base64, "
+        "is_active=excluded.is_active, updated_at=datetime('now');"_s,
         {corp.id, corp.code.trimmed().toUpper(), corp.name.trimmed(), corp.npwp.trimmed(), corp.address.trimmed(),
-         corp.phone.trimmed(), corp.email.trimmed(), corp.isActive ? 1 : 0});
+         corp.phone.trimmed(), corp.email.trimmed(), corp.logoBase64.trimmed(), corp.isActive ? 1 : 0});
 }
 
 database::DbResult OrganizationRepository::deleteCorporation(const QString& id) {

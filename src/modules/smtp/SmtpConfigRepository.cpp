@@ -25,7 +25,8 @@ PagedResult<SmtpConfigRecord> SmtpConfigRepository::listConfigsPaged(const QStri
 
     QString sql = u"SELECT s.id, s.corporation_id, s.branch_id, s.name, s.host, s.port, s.encryption, "
                   "COALESCE(s.username,''), COALESCE(s.password_encrypted,''), COALESCE(s.from_name,''), "
-                  "s.from_email, COALESCE(s.reply_to,''), s.is_default, s.is_active FROM "_s +
+                  "s.from_email, COALESCE(s.reply_to,''), COALESCE(s.email_subject_template,''), "
+                  "COALESCE(s.email_body_template,''), s.is_default, s.is_active FROM "_s +
                   where + u" ORDER BY s.is_default DESC, s.name ASC"_s;
     if (limit > 0) {
         sql += u" LIMIT ? OFFSET ?"_s;
@@ -45,8 +46,10 @@ PagedResult<SmtpConfigRecord> SmtpConfigRepository::listConfigsPaged(const QStri
         r.fromName = DatabaseManager::colText(s, 9);
         r.fromEmail = DatabaseManager::colText(s, 10);
         r.replyTo = DatabaseManager::colText(s, 11);
-        r.isDefault = DatabaseManager::colInt(s, 12) == 1;
-        r.isActive = DatabaseManager::colInt(s, 13) == 1;
+        r.emailSubjectTemplate = DatabaseManager::colText(s, 12);
+        r.emailBodyTemplate = DatabaseManager::colText(s, 13);
+        r.isDefault = DatabaseManager::colInt(s, 14) == 1;
+        r.isActive = DatabaseManager::colInt(s, 15) == 1;
         res.items.append(r);
     });
     return res;
@@ -65,15 +68,18 @@ database::DbResult SmtpConfigRepository::upsertConfig(SmtpConfigRecord& cfg) {
         }
         return db.execPrepared(
             u"INSERT INTO smtp_configs(id, corporation_id, branch_id, name, host, port, encryption, username, "
-            "password_encrypted, from_name, from_email, reply_to, is_default, is_active) "
-            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "password_encrypted, from_name, from_email, reply_to, email_subject_template, email_body_template, "
+            "is_default, is_active) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET name=excluded.name, host=excluded.host, port=excluded.port, "
             "encryption=excluded.encryption, username=excluded.username, password_encrypted=excluded.password_encrypted, "
             "from_name=excluded.from_name, from_email=excluded.from_email, reply_to=excluded.reply_to, "
-            "is_default=excluded.is_default, is_active=excluded.is_active, updated_at=datetime('now');"_s,
+            "email_subject_template=excluded.email_subject_template, "
+            "email_body_template=excluded.email_body_template, is_default=excluded.is_default, "
+            "is_active=excluded.is_active, updated_at=datetime('now');"_s,
             {cfg.id, cfg.corporationId, cfg.branchId, cfg.name.trimmed(), cfg.host.trimmed(), cfg.port,
              cfg.encryption.trimmed().toUpper(), cfg.username.trimmed(), encPass, cfg.fromName.trimmed(),
-             cfg.fromEmail.trimmed(), cfg.replyTo.trimmed(), cfg.isDefault ? 1 : 0, cfg.isActive ? 1 : 0});
+             cfg.fromEmail.trimmed(), cfg.replyTo.trimmed(), cfg.emailSubjectTemplate.trimmed(),
+             cfg.emailBodyTemplate, cfg.isDefault ? 1 : 0, cfg.isActive ? 1 : 0});
     });
 }
 
