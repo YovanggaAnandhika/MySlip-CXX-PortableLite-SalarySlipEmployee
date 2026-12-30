@@ -50,7 +50,7 @@ ifeq ($(PACMAN_WIN),)
 	@echo Installing MSYS2 via winget...
 	@winget install -e --id MSYS2.MSYS2 --accept-source-agreements --accept-package-agreements
 endif
-	@C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm \
+	@set PATH=C:\msys64\usr\bin;C:\msys64\ucrt64\bin;%PATH% && C:\msys64\usr\bin\pacman.exe -Sy --needed --noconfirm \
 		mingw-w64-ucrt-x86_64-cmake \
 		mingw-w64-ucrt-x86_64-ninja \
 		mingw-w64-ucrt-x86_64-gcc \
