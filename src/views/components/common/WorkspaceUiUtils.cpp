@@ -708,12 +708,11 @@ QTableWidget* createStandardListScaffold(QWidget* host, const QString& title, co
     root->addWidget(headerBar);
 
     auto* table = createCleanTable(headers, stretchCol, host);
-    root->addWidget(createTableSearchBar(table, host));
-    root->addWidget(table, 1);
-
     auto* pg = new PaginationBar(host);
-    root->addWidget(pg);
     if (outPagination) *outPagination = pg;
+    root->addWidget(createTableSearchBar(table, host, pg, onRefresh));
+    root->addWidget(table, 1);
+    root->addWidget(pg);
 
     auto mapRow = [](int r) { return r; };
     auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
@@ -762,12 +761,11 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     auto* table = createCleanTable(headers, stretchCol, host);
-    root->addWidget(createTableSearchBar(table, host));
-    root->addWidget(table, 1);
-
     auto* pg = new PaginationBar(host);
-    root->addWidget(pg);
     if (outPagination) *outPagination = pg;
+    root->addWidget(createTableSearchBar(table, host, pg, onRefresh));
+    root->addWidget(table, 1);
+    root->addWidget(pg);
 
     auto mapRow = [](int r) { return r; };
     auto mappedEdit = onEdit ? std::function<void(int)>([onEdit, mapRow](int r) { onEdit(mapRow(r)); })
@@ -793,7 +791,8 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
     return table;
 }
 
-QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent) {
+QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent, PaginationBar* pagination,
+                               const std::function<void()>& onReload) {
     auto* bar = new QWidget(parent);
     bar->setObjectName(u"TableSearchBar"_s);
     bar->setAttribute(Qt::WA_StyledBackground, true);
@@ -842,9 +841,41 @@ QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent) {
         }
     };
 
-    QObject::connect(edit, &QLineEdit::textChanged, bar, [applyFilter](const QString&) { applyFilter(); });
+    auto* reloadTimer = new QTimer(bar);
+    reloadTimer->setSingleShot(true);
+    reloadTimer->setInterval(120);
+    if (pagination && onReload) {
+        QObject::connect(reloadTimer, &QTimer::timeout, bar, [edit, pagination, onReload]() {
+            const bool wantSearch = !edit->text().trimmed().isEmpty();
+            if (pagination->isSearchMode() != wantSearch) {
+                pagination->setSearchMode(wantSearch);
+                onReload();
+            }
+        });
+    }
+
+    QObject::connect(edit, &QLineEdit::textChanged, bar, [edit, pagination, onReload, reloadTimer, applyFilter](const QString&) {
+        applyFilter();
+        if (pagination && onReload) {
+            const bool wantSearch = !edit->text().trimmed().isEmpty();
+            if (pagination->isSearchMode() != wantSearch) {
+                if (!wantSearch) {
+                    reloadTimer->stop();
+                    pagination->setSearchMode(false);
+                    onReload();
+                } else {
+                    reloadTimer->start();
+                }
+            }
+        }
+    });
     if (table && table->model()) {
         QObject::connect(table->model(), &QAbstractItemModel::rowsInserted, bar, [edit, applyFilter]() {
+            if (!edit->text().trimmed().isEmpty()) {
+                QTimer::singleShot(0, edit, applyFilter);
+            }
+        });
+        QObject::connect(table->model(), &QAbstractItemModel::modelReset, bar, [edit, applyFilter]() {
             if (!edit->text().trimmed().isEmpty()) {
                 QTimer::singleShot(0, edit, applyFilter);
             }

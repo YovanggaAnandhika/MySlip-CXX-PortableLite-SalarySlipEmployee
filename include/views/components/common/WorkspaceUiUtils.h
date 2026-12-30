@@ -130,7 +130,8 @@ QTableWidget* createSubTabTable(QWidget* host, const QStringList& headers, int s
                                 const std::function<void()>& onDeleteAll = {},
                                 const ScaffoldPermissions& perms = {});
 
-QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent);
+QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent, PaginationBar* pagination = nullptr,
+                               const std::function<void()>& onReload = {});
 
 QWidget* makeFieldBlock(const QString& labelText, QWidget* inputWidget, QWidget* parent, bool required = false);
 QWidget* makeToggleBlock(const QString& labelText, QWidget* toggleWidget, QWidget* parent);

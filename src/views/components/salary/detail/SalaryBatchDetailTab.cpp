@@ -131,11 +131,14 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
     bar->addWidget(refreshBtn);
     root->addWidget(headerBar);
 
+    pagination_ = new PaginationBar(this);
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
+
     table_ = createCleanTable({u"ID"_s, u"Perusahaan"_s, u"Cabang"_s, u"Nama Karyawan"_s, u"Divisi"_s, u"Email"_s,
                                u"Tgl Lahir"_s, u"Bruto"_s, u"Potongan/Pajak"_s, u"Take Home"_s, u"Status Email"_s,
                                u"Aksi"_s},
                               3, this);
-    root->addWidget(createTableSearchBar(table_, this));
+    root->addWidget(createTableSearchBar(table_, this, pagination_, [this]() { refresh(); }));
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         if (row < 0 || row >= items_.size()) return;
         const auto& it = items_[row];
@@ -219,8 +222,6 @@ SalaryBatchDetailTab::SalaryBatchDetailTab(const QString& batchId, const QString
         connect(refAct, &QAction::triggered, this, &SalaryBatchDetailTab::refresh);
         menu.exec(table_->viewport()->mapToGlobal(pos));
     });
-    pagination_ = new PaginationBar(this);
-    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
     root->addWidget(table_, 1);
     root->addWidget(pagination_);
 

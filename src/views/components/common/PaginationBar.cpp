@@ -193,8 +193,32 @@ void PaginationBar::setTotalItems(int totalItems) {
     updateUi();
 }
 
+void PaginationBar::setSearchMode(bool active) {
+    if (searchMode_ == active) return;
+    searchMode_ = active;
+    if (!searchMode_) {
+        currentPage_ = 1;
+    }
+    updateUi();
+}
+
 void PaginationBar::updateUi() {
     const int pages = totalPages();
+    if (searchMode_) {
+        infoLbl_->setText(totalItems_ == 0
+                              ? u"Tidak ada data"_s
+                              : u"Menampilkan semua hasil pencarian (%1 data)"_s.arg(totalItems_));
+        if (sizeCombo_) sizeCombo_->setEnabled(false);
+        if (pageInput_) pageInput_->setEnabled(false);
+        if (totalPagesLbl_) totalPagesLbl_->setText(u"/ 1"_s);
+        firstBtn_->setEnabled(false);
+        prevBtn_->setEnabled(false);
+        nextBtn_->setEnabled(false);
+        lastBtn_->setEnabled(false);
+        return;
+    }
+    if (sizeCombo_) sizeCombo_->setEnabled(true);
+    if (pageInput_) pageInput_->setEnabled(true);
     if (totalItems_ == 0) {
         infoLbl_->setText(u"Tidak ada data"_s);
     } else {

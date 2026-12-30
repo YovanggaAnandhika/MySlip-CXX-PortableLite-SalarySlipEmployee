@@ -17,9 +17,11 @@ public:
     explicit PaginationBar(QWidget* parent = nullptr);
 
     void setTotalItems(int totalItems);
+    void setSearchMode(bool active);
+    bool isSearchMode() const { return searchMode_; }
     int currentPage() const { return currentPage_; }
-    int pageSize() const { return pageSize_; }
-    int offset() const { return (currentPage_ - 1) * pageSize_; }
+    int pageSize() const { return searchMode_ ? -1 : pageSize_; }
+    int offset() const { return searchMode_ ? 0 : (currentPage_ - 1) * pageSize_; }
 
 signals:
     void pageChanged(int page, int pageSize);
@@ -36,6 +38,7 @@ private:
     int totalItems_{0};
     int currentPage_{1};
     int pageSize_{20};
+    bool searchMode_{false};
 
     QLabel* infoLbl_{nullptr};
     QComboBox* sizeCombo_{nullptr};

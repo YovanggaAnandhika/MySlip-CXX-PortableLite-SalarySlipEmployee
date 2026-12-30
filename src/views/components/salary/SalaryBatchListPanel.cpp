@@ -85,10 +85,13 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
     bar->addWidget(importBtn);
     root->addWidget(headerBar);
 
+    pagination_ = new PaginationBar(this);
+    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
+
     table_ = createCleanTable({u"No. Batch"_s, u"Perusahaan"_s, u"Cabang"_s, u"Periode Bulan"_s, u"File Sumber"_s,
                                u"Karyawan"_s, u"Total Bruto"_s, u"Total PPN"_s, u"Total Take Home"_s, u"Status"_s},
                               4, this);
-    root->addWidget(createTableSearchBar(table_, this));
+    root->addWidget(createTableSearchBar(table_, this, pagination_, [this]() { refresh(); }));
 
     connect(table_, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
         if (row < 0) return;
@@ -147,9 +150,6 @@ SalaryBatchListPanel::SalaryBatchListPanel(const QString& corpId, const QString&
          .addPermissions = {u"salary.import"_s},
          .editPermissions = {u"salary.import"_s},
          .deletePermissions = {u"salary.delete"_s}});
-
-    pagination_ = new PaginationBar(this);
-    connect(pagination_, &PaginationBar::pageChanged, this, [this](int, int) { refresh(); });
 
     root->addWidget(table_, 1);
     root->addWidget(pagination_);
