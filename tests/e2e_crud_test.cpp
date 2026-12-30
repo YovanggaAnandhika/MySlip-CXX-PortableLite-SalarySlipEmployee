@@ -2,12 +2,14 @@
 #include "database/DatabaseManager.h"
 #include "database/MigrationRunner.h"
 #include "database/seeders/SeederRunner.h"
+#include "modules/auth/AccountSpreadsheetImporter.h"
 #include "modules/auth/AuthRepository.h"
 #include "modules/auth/AuthService.h"
 #include "modules/common/LookupRepository.h"
 #include "modules/master/MasterConfigRepository.h"
 #include "modules/organization/OrganizationRepository.h"
 #include "modules/salary/SalaryRepository.h"
+#include "modules/salary/SalaryXlsxCodec.h"
 
 #include <QTemporaryDir>
 #include <QThread>
@@ -310,6 +312,66 @@ private slots:
         QCOMPARE(loadedBatch.totalEmployees, 2);
         QCOMPARE(loadedBatch.totalGross, 9000000.0);
         QCOMPARE(loadedBatch.totalTakeHome, 8650000.0);
+
+        db.close();
+    }
+
+    void testAccountExcelExportAndImportAutoCreateOrg() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        auto& db = database::DatabaseManager::instance();
+        QVERIFY(db.open(tmp.filePath(u"crud_acc_xlsx.db"_s), u"CrudPass123!"_s).ok);
+        QVERIFY(database::MigrationRunner::runMigrations().ok);
+        QVERIFY(database::seeders::SeederRunner::seedBase(u"admin"_s, u"Admin123!"_s).ok);
+
+        modules::organization::OrganizationRepository orgRepo;
+        const auto corps = orgRepo.listCorporations();
+        QVERIFY(!corps.isEmpty());
+        const QString corpId = corps.first().id;
+        const auto branches = orgRepo.listBranches(corpId);
+        QVERIFY(!branches.isEmpty());
+        const QString branchId = branches.first().id;
+
+        const QString xlsxPath = tmp.filePath(u"karyawan_import.xlsx"_s);
+        const QVector<QStringList> sampleRows = {
+            {u"EMP-101"_s, u"andi_101"_s, u"Andi Pratama"_s, u"andi@example.com"_s, u"1994-03-21"_s,
+             u"Riset & Inovasi"_s, u"AI Engineering"_s, u"ML Engineer"_s, u"EMPLOYEE"_s, u"Secret123!"_s, u"YA"_s},
+            {u"EMP-102"_s, u""_s, u"Siti Rahma"_s, u"siti@example.com"_s, u"15/08/1996"_s,
+             u"Riset & Inovasi"_s, u"Data Platform"_s, u"Data Analyst"_s, u"EMPLOYEE"_s, u""_s, u"YA"_s},
+        };
+        QString writeErr;
+        QVERIFY(modules::salary::SalaryXlsxCodec::writeTemplateXlsx(
+            xlsxPath, modules::auth::AccountSpreadsheetImporter::standardHeaders(), sampleRows, &writeErr));
+
+        const auto parsed = modules::auth::AccountSpreadsheetImporter::parseExcelFile(xlsxPath);
+        QVERIFY(parsed.ok);
+        QCOMPARE(parsed.rows.size(), 2);
+        QCOMPARE(parsed.rows[1].username, u"emp-102"_s);
+        QCOMPARE(parsed.rows[1].birthDate, u"1996-08-15"_s);
+
+        modules::auth::AuthRepository authRepo;
+        const auto sum = authRepo.importAccountsAtomic(corpId, branchId, parsed.rows);
+        QVERIFY(sum.ok);
+        QCOMPARE(sum.insertedCount, 2);
+        QCOMPARE(sum.updatedCount, 0);
+        QCOMPARE(sum.createdDepartments, 1);
+        QCOMPARE(sum.createdDivisions, 2);
+        QCOMPARE(sum.createdJobTitles, 2);
+
+        QCOMPARE(orgRepo.listDepartments(corpId, branchId).size(), 1);
+        QCOMPARE(orgRepo.listDivisions(corpId, branchId).size(), 2);
+        QCOMPARE(orgRepo.listJobTitles(corpId, branchId).size(), 2);
+
+        // Re-import with update + existing org should not duplicate Dept/Div/Job
+        auto rows2 = parsed.rows;
+        rows2[0].fullName = u"Andi Pratama Updated"_s;
+        const auto sum2 = authRepo.importAccountsAtomic(corpId, branchId, rows2);
+        QVERIFY(sum2.ok);
+        QCOMPARE(sum2.insertedCount, 0);
+        QCOMPARE(sum2.updatedCount, 2);
+        QCOMPARE(sum2.createdDepartments, 0);
+        QCOMPARE(sum2.createdDivisions, 0);
+        QCOMPARE(sum2.createdJobTitles, 0);
 
         db.close();
     }
