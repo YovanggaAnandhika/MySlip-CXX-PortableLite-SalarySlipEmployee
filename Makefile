@@ -71,8 +71,10 @@ smoke: build
 dist: build
 ifeq ($(OS),Windows_NT)
 	@"$(SHELL)" scripts/package-windows.sh
+else ifeq ($(PLATFORM),macos)
+	@bash scripts/package-macos.sh
 else
-	@echo "dist target is currently configured for Windows (NSIS)"
+	@echo "dist target is not configured for $(PLATFORM)"
 endif
 
 installer: dist
