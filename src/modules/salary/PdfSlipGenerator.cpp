@@ -162,22 +162,22 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
 
     p.setPen(QColor(u"#000000"_s));
     p.setFont(corpFont);
-    p.drawText(QRect(textStartX, y + px(16), boxX + boxW - textStartX - px(12), px(34)),
+    p.drawText(QRect(textStartX, y + px(20), boxX + boxW - textStartX - px(12), px(28)),
                Qt::AlignLeft | Qt::AlignVCenter, displayCorp);
     p.setFont(addrFont);
-    p.drawText(QRect(textStartX, y + px(50), boxX + boxW - textStartX - px(12), px(24)),
+    p.drawText(QRect(textStartX, y + px(47), boxX + boxW - textStartX - px(12), px(20)),
                Qt::AlignLeft | Qt::AlignVCenter, displayAddr);
 
-    y += px(98);
+    y += px(88);
     p.setPen(boldPen);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += px(6);
+    y += px(4);
 
     // 2. Title: SLIP GAJI
     p.setFont(titleFont);
     p.setPen(QColor(u"#000000"_s));
-    p.drawText(QRect(boxX, y, boxW, px(26)), Qt::AlignCenter, u"SLIP GAJI"_s);
-    y += px(30);
+    p.drawText(QRect(boxX, y, boxW, px(22)), Qt::AlignCenter, u"SLIP GAJI"_s);
+    y += px(24);
 
     // 3. Employee Info (2 Columns)
     const int leftLblX = boxX + px(10);
@@ -186,7 +186,7 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const int rightLblX = boxX + static_cast<int>(boxW * 0.57);
     const int rightColX = rightLblX + px(140);
     const int rightValX = rightColX + px(15);
-    const int infoRowH = px(22);
+    const int infoRowH = px(16);
 
     auto drawInfo = [&](int rowIdx, const QString& l1, const QString& v1, const QString& l2 = {},
                         const QString& v2 = {}) {
@@ -218,20 +218,20 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
         drawInfo(3, u"DIVISI"_s, item->divisionName.isEmpty() ? u"-"_s : item->divisionName);
     }
 
-    y += 4 * infoRowH + px(10);
+    y += 4 * infoRowH + px(6);
     p.setPen(blackPen);
     p.drawLine(boxX, y, boxX + boxW, y);
 
     // 4. PENERIMAAN | POTONGAN Header
     p.setFont(secFont);
     p.setPen(QColor(u"#000000"_s));
-    p.drawText(QRect(boxX + px(10), y + px(2), midX - boxX - px(20), px(22)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(boxX + px(10), y + px(1), midX - boxX - px(20), px(18)), Qt::AlignLeft | Qt::AlignVCenter,
                u"PENERIMAAN"_s);
-    p.drawText(QRect(midX + px(10), y + px(2), boxX + boxW - midX - px(20), px(22)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(midX + px(10), y + px(1), boxX + boxW - midX - px(20), px(18)), Qt::AlignLeft | Qt::AlignVCenter,
                u"POTONGAN"_s);
-    y += px(24);
+    y += px(19);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += px(6);
+    y += px(4);
 
     // 5. Dynamic Item Rows (memanjang sesuai jumlah item)
     QList<QPair<QString, double>> earnRows;
@@ -263,7 +263,7 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     }
 
     const int maxRows = qMax(1, qMax(earnRows.size(), dedRows.size()));
-    const int itemRowH = px(22);
+    const int itemRowH = px(16);
     const int earnColonX = boxX + px(210);
     const int earnAmtRightX = midX - px(110);
     const int dedColonX = midX + px(210);
@@ -289,7 +289,7 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
         y += itemRowH;
     }
 
-    y += px(12);
+    y += px(6);
     p.setPen(blackPen);
     p.drawLine(boxX, y, boxX + boxW, y);
 
@@ -299,57 +299,57 @@ void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const 
     const double thp = (item && !isBlankTemplate) ? item->takeHomePay : 0.0;
 
     p.setFont(boldFont);
-    p.drawText(QRect(boxX + px(10), y + px(2), px(190), px(24)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(boxX + px(10), y + px(1), px(190), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
                u"TOTAL PENERIMAAN"_s);
-    p.drawText(QRect(earnColonX + px(12), y + px(2), earnAmtRightX - (earnColonX + px(12)), px(24)),
+    p.drawText(QRect(earnColonX + px(12), y + px(1), earnAmtRightX - (earnColonX + px(12)), px(20)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(gross, false));
 
-    p.drawText(QRect(midX + px(10), y + px(2), px(190), px(24)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(midX + px(10), y + px(1), px(190), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
                u"TOTAL POTONGAN"_s);
-    p.drawText(QRect(dedColonX + px(12), y + px(2), dedAmtRightX - (dedColonX + px(12)), px(24)),
+    p.drawText(QRect(dedColonX + px(12), y + px(1), dedAmtRightX - (dedColonX + px(12)), px(20)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(dedAndTax, false));
 
-    y += px(26);
+    y += px(22);
     p.drawLine(boxX, y, boxX + boxW, y);
-    y += px(12);
+    y += px(8);
 
     // 7. Take Home Pay + Double Underline
     p.setFont(boldFont);
-    p.drawText(QRect(boxX + px(36), y, px(160), px(24)), Qt::AlignLeft | Qt::AlignVCenter, u"Take Home Pay"_s);
-    p.drawText(QRect(earnColonX + px(12), y, earnAmtRightX - (earnColonX + px(12)), px(24)),
+    p.drawText(QRect(boxX + px(36), y, px(160), px(20)), Qt::AlignLeft | Qt::AlignVCenter, u"Take Home Pay"_s);
+    p.drawText(QRect(earnColonX + px(12), y, earnAmtRightX - (earnColonX + px(12)), px(20)),
                Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(thp, false));
-    const int dblLineY = y + px(25);
+    const int dblLineY = y + px(21);
     p.drawLine(boxX + px(145), dblLineY, earnAmtRightX + px(4), dblLineY);
     p.drawLine(boxX + px(145), dblLineY + px(3), earnAmtRightX + px(4), dblLineY + px(3));
-    y += px(56);
+    y += px(42);
 
     // 8. Transfer Info & Signature Footer
     p.setFont(bodyFont);
-    p.drawText(QRect(boxX + px(10), y, px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter, u"Di transfer Ke:"_s);
-    p.drawText(QRect(boxX + px(10), y + px(24), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(boxX + px(10), y, px(300), px(16)), Qt::AlignLeft | Qt::AlignVCenter, u"Di transfer Ke:"_s);
+    p.drawText(QRect(boxX + px(10), y + px(18), px(300), px(16)), Qt::AlignLeft | Qt::AlignVCenter,
                u"Transfer Bank"_s);
-    p.drawText(QRect(boxX + px(10), y + px(46), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(boxX + px(10), y + px(34), px(300), px(16)), Qt::AlignLeft | Qt::AlignVCenter,
                (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
-    p.drawText(QRect(boxX + px(10), y + px(84), px(300), px(20)), Qt::AlignLeft | Qt::AlignVCenter, u"Catatan :"_s);
+    p.drawText(QRect(boxX + px(10), y + px(66), px(300), px(16)), Qt::AlignLeft | Qt::AlignVCenter, u"Catatan :"_s);
 
     const int sig1X = midX + px(20);
     const int sig1W = px(160);
     const int sig2X = sig1X + sig1W + px(24);
     const int sig2W = boxX + boxW - sig2X - px(16);
 
-    p.drawText(QRect(sig1X, y, sig1W, px(20)), Qt::AlignCenter, u"Disetujui Oleh"_s);
-    p.drawText(QRect(sig2X, y, sig2W, px(20)), Qt::AlignCenter, u"Diterima Oleh,"_s);
+    p.drawText(QRect(sig1X, y, sig1W, px(16)), Qt::AlignCenter, u"Disetujui Oleh"_s);
+    p.drawText(QRect(sig2X, y, sig2W, px(16)), Qt::AlignCenter, u"Diterima Oleh,"_s);
 
     QFont ulFont = bodyFont;
     ulFont.setUnderline(true);
     p.setFont(ulFont);
-    p.drawText(QRect(sig1X, y + px(66), sig1W, px(20)), Qt::AlignCenter, u"Hendro"_s);
+    p.drawText(QRect(sig1X, y + px(52), sig1W, px(16)), Qt::AlignCenter, u"Hendro"_s);
     p.setFont(bodyFont);
-    p.drawText(QRect(sig1X, y + px(86), sig1W, px(20)), Qt::AlignCenter, u"Direktur Utama"_s);
-    p.drawText(QRect(sig2X, y + px(66), sig2W, px(20)), Qt::AlignCenter,
+    p.drawText(QRect(sig1X, y + px(68), sig1W, px(16)), Qt::AlignCenter, u"Direktur Utama"_s);
+    p.drawText(QRect(sig2X, y + px(52), sig2W, px(16)), Qt::AlignCenter,
                (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
 
-    y += px(120);
+    y += px(94);
 
     // Outer Border enclosing the entire slip
     p.setPen(blackPen);
