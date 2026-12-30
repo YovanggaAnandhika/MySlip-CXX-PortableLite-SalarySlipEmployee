@@ -99,6 +99,7 @@ void MainWindow::tryAutoOpenDatabase() {
 
 void MainWindow::applyTheme(ThemeMode mode) {
     mode_ = mode;
+    qApp->setProperty("activeThemeMode", static_cast<int>(mode_));
     qApp->setPalette(SalaryTheme::appPalette(mode_));
     qApp->setStyleSheet(SalaryTheme::buildStylesheet(mode_));
     loginPage_->setThemeMode(mode_);

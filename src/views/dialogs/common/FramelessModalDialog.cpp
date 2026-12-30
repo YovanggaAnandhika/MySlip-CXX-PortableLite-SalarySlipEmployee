@@ -1,5 +1,6 @@
 #include "views/dialogs/common/FramelessModalDialog.h"
 
+#include <QApplication>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -13,7 +14,10 @@ using namespace Qt::StringLiterals;
 namespace salaryreport::views {
 
 FramelessModalDialog::FramelessModalDialog(const QString& title, ThemeMode mode, QWidget* parent)
-    : QDialog(parent), mode_(mode) {
+    : QDialog(parent),
+      mode_(qApp && qApp->property("activeThemeMode").isValid()
+                ? static_cast<ThemeMode>(qApp->property("activeThemeMode").toInt())
+                : mode) {
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
     setModal(true);
 

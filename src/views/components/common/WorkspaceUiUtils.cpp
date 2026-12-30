@@ -888,6 +888,9 @@ QWidget* createTableSearchBar(QTableWidget* table, QWidget* parent, PaginationBa
 
 bool ensureTenantForAction(const QString& currentCorpId, const QString& currentBranchId, QString& outCorpId,
                            QString& outBranchId, ThemeMode mode, QWidget* parent, bool needBranch) {
+    if (qApp && qApp->property("activeThemeMode").isValid()) {
+        mode = static_cast<ThemeMode>(qApp->property("activeThemeMode").toInt());
+    }
     outCorpId = currentCorpId.trimmed();
     outBranchId = needBranch ? currentBranchId.trimmed() : QString();
     if (!outCorpId.isEmpty() && (!needBranch || !outBranchId.isEmpty())) {
