@@ -16,9 +16,15 @@ APP_VERSION="$(read_json_field version)"
 ORG_NAME="$(read_json_field orgName)"
 CONTACT_EMAIL="$(read_json_field contactEmail)"
 
+ARCH_TAG="windows-x64"
+if command -v objdump >/dev/null 2>&1 && objdump -f "$ROOT_DIR/.build/windows/${APP_TARGET}.exe" 2>/dev/null | grep -qi "arm64\|aarch64"; then
+  ARCH_TAG="windows-arm64"
+fi
+
 BUILD_EXE="${ROOT_DIR}/.build/windows/${APP_TARGET}.exe"
-STAGE_DIR="${ROOT_DIR}/dist/windows/app"
-OUT_INSTALLER="${ROOT_DIR}/dist/windows/${APP_NAME}-${APP_VERSION}-win64-setup.exe"
+DIST_DIR="${ROOT_DIR}/dist/windows"
+STAGE_DIR="${ROOT_DIR}/.build/windows/.pkg-stage"
+OUT_INSTALLER="${DIST_DIR}/${APP_TARGET}-${ARCH_TAG}-setup.exe"
 
 UCRT_BIN="C:/msys64/ucrt64/bin"
 WINDEPLOYQT="${UCRT_BIN}/windeployqt6.exe"
@@ -39,9 +45,9 @@ if [ ! -f "$MAKENSIS" ]; then
   exit 1
 fi
 
-echo "[1/4] Preparing staging directory: $STAGE_DIR"
-rm -rf "$STAGE_DIR"
-mkdir -p "$STAGE_DIR"
+echo "[1/5] Preparing staging directory: $STAGE_DIR"
+rm -rf "$DIST_DIR" "$STAGE_DIR"
+mkdir -p "$DIST_DIR" "$STAGE_DIR"
 cp "$BUILD_EXE" "$STAGE_DIR/"
 
 echo "[2/5] Running windeployqt6..."
@@ -98,4 +104,5 @@ echo "[5/5] Building NSIS installer: $OUT_INSTALLER"
   -DICON_FILE="$(cygpath -w "${ROOT_DIR}/resources/icons/app_logo.ico")" \
   "$(cygpath -w "${ROOT_DIR}/resources/installer/installer.nsi")"
 
+rm -rf "$STAGE_DIR"
 echo "[OK] Installer created: $OUT_INSTALLER"
