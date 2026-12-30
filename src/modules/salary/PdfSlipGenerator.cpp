@@ -1,4 +1,5 @@
 #include "modules/salary/PdfSlipGenerator.h"
+#include "database/DatabaseManager.h"
 
 #include <QDate>
 #include <QDir>
@@ -9,6 +10,7 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QTemporaryFile>
+#include <cmath>
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFWriter.hh>
 
@@ -38,176 +40,266 @@ namespace {
 constexpr int kA4PreviewWidth = 1240;
 constexpr int kA4PreviewHeight = 1754;
 
+struct SlipExtras {
+    QString corpAddress;
+    QString jobTitle;
+};
+
+SlipExtras resolveSlipExtras(const QString& corpId, const QString& accountId) {
+    SlipExtras ex;
+    auto& db = database::DatabaseManager::instance();
+    if (!db.isOpen()) return ex;
+
+    if (!corpId.isEmpty()) {
+        db.query(u"SELECT COALESCE(address,'') FROM corporations WHERE id=? LIMIT 1;"_s, {corpId},
+                 [&](sqlite3_stmt* s) { ex.corpAddress = database::DatabaseManager::colText(s, 0).trimmed(); });
+    }
+    if (!accountId.isEmpty()) {
+        db.query(
+            u"SELECT COALESCE(jt.name,'') FROM accounts a "
+            "LEFT JOIN accounts_job_titles jt ON jt.id = a.job_title_id "
+            "WHERE a.id=? LIMIT 1;"_s,
+            {accountId},
+            [&](sqlite3_stmt* s) { ex.jobTitle = database::DatabaseManager::colText(s, 0).trimmed(); });
+    }
+    return ex;
+}
+
+QString formatSlipNumber(double amount, bool dashIfZero = true) {
+    if (dashIfZero && std::abs(amount) < 0.5) return u"-"_s;
+    const QLocale idLocale(QLocale::Indonesian, QLocale::Indonesia);
+    return idLocale.toString(qRound64(amount));
+}
+
 void renderSlipToPainter(QPainter& p, int pageW, const QString& corpName, const QString& branchName,
                          const QString& periodLabel, const QString& batchNumber, const InvoiceSalaryItemRecord* item,
-                         bool isBlankTemplate) {
-    const int margin = 90;
-    int y = 95;
+                         bool isBlankTemplate, const QString& corpId = {}) {
+    Q_UNUSED(batchNumber);
+    const SlipExtras extras =
+        item ? resolveSlipExtras(corpId.isEmpty() ? item->corporationId : corpId, item->accountId)
+             : resolveSlipExtras(corpId, {});
 
-    QFont titleFont(u"Helvetica"_s, 14, QFont::Bold);
-    QFont subFont(u"Helvetica"_s, 9, QFont::Normal);
-    QFont secFont(u"Helvetica"_s, 10, QFont::Bold);
-    QFont bodyFont(u"Helvetica"_s, 9, QFont::Normal);
-    QFont boldFont(u"Helvetica"_s, 9, QFont::Bold);
+    const int margin = 75;
+    const int topY = 75;
+    const int boxX = margin;
+    const int boxW = pageW - 2 * margin;
+    const int midX = boxX + boxW / 2;
+    int y = topY;
 
-    // Header Perusahaan
-    p.setFont(titleFont);
-    p.setPen(QColor(u"#0F172A"_s));
-    p.drawText(margin, y, corpName.isEmpty() ? u"PERUSAHAAN"_s : corpName);
+    QFont corpFont(u"Times New Roman"_s, 18, QFont::Bold);
+    QFont addrFont(u"Helvetica"_s, 9, QFont::Normal);
+    QFont titleFont(u"Helvetica"_s, 11, QFont::Bold);
+    QFont secFont(u"Helvetica"_s, 8, QFont::Bold);
+    QFont bodyFont(u"Helvetica"_s, 8, QFont::Normal);
+    QFont boldFont(u"Helvetica"_s, 8, QFont::Bold);
 
-    if (!batchNumber.isEmpty() && !isBlankTemplate) {
-        p.setFont(subFont);
-        p.setPen(QColor(u"#64748B"_s));
-        p.drawText(QRect(margin, y - 22, pageW - 2 * margin, 26), Qt::AlignRight | Qt::AlignVCenter,
-                   u"Batch: %1"_s.arg(batchNumber));
+    const QPen blackPen(QColor(u"#000000"_s), 1);
+    const QPen boldPen(QColor(u"#000000"_s), 1.5);
+
+    // 1. Header: Logo + Company Name + Address
+    const QImage logo(u":/icons/hgs_logo.png"_s);
+    int textStartX = boxX + 16;
+    if (!logo.isNull()) {
+        const QImage scaled = logo.scaledToHeight(74, Qt::SmoothTransformation);
+        p.drawImage(boxX + 12, y + 12, scaled);
+        textStartX = boxX + 12 + scaled.width() + 18;
     }
+
+    const QString displayCorp = corpName.trimmed().isEmpty() ? u"PT. HND GEMILANG SOLUSINDO"_s : corpName.toUpper();
+    const QString displayAddr =
+        !extras.corpAddress.isEmpty()
+            ? extras.corpAddress
+            : (branchName.trimmed().isEmpty() ? u"Jl. A. Mappaodang no. 97 Makassar"_s : branchName);
+
+    p.setPen(QColor(u"#000000"_s));
+    p.setFont(corpFont);
+    p.drawText(QRect(textStartX, y + 16, boxX + boxW - textStartX - 12, 34), Qt::AlignLeft | Qt::AlignVCenter,
+               displayCorp);
+    p.setFont(addrFont);
+    p.drawText(QRect(textStartX, y + 50, boxX + boxW - textStartX - 12, 24), Qt::AlignLeft | Qt::AlignVCenter,
+               displayAddr);
+
+    y += 98;
+    p.setPen(boldPen);
+    p.drawLine(boxX, y, boxX + boxW, y);
+    y += 6;
+
+    // 2. Title: SLIP GAJI
+    p.setFont(titleFont);
+    p.setPen(QColor(u"#000000"_s));
+    p.drawText(QRect(boxX, y, boxW, 26), Qt::AlignCenter, u"SLIP GAJI"_s);
     y += 30;
 
-    p.setFont(subFont);
-    p.setPen(QColor(u"#475569"_s));
-    p.drawText(margin, y, u"Cabang: %1"_s.arg(branchName.isEmpty() ? u"Pusat"_s : branchName));
-    y += 28;
+    // 3. Employee Info (2 Columns)
+    const int leftLblX = boxX + 10;
+    const int leftColX = boxX + 145;
+    const int leftValX = boxX + 160;
+    const int rightLblX = boxX + static_cast<int>(boxW * 0.57);
+    const int rightColX = rightLblX + 140;
+    const int rightValX = rightColX + 15;
+    const int infoRowH = 22;
 
-    p.setPen(QPen(QColor(u"#CBD5E1"_s), 2));
-    p.drawLine(margin, y, pageW - margin, y);
-    y += 42;
-
-    // Judul Slip
-    p.setFont(titleFont);
-    p.setPen(QColor(u"#1E293B"_s));
-    p.drawText(QRect(margin, y, pageW - 2 * margin, 36), Qt::AlignCenter,
-               isBlankTemplate ? u"CONTOH SLIP GAJI KARYAWAN (TEMPLATE)"_s : u"SLIP GAJI KARYAWAN"_s);
-    y += 42;
-
-    p.setFont(subFont);
-    p.setPen(QColor(u"#64748B"_s));
-    p.drawText(QRect(margin, y, pageW - 2 * margin, 24), Qt::AlignCenter,
-               u"Periode: %1"_s.arg(periodLabel.isEmpty() ? u"____________________"_s : periodLabel));
-    y += 46;
-
-    // Info Karyawan (2 Kolom rapi)
-    const int halfW = (pageW - 2 * margin) / 2;
-    const int rightColX = margin + halfW + 20;
-    auto drawInfoRow = [&](const QString& l1, const QString& v1, const QString& l2, const QString& v2) {
-        p.setPen(QColor(u"#0F172A"_s));
-        p.setFont(boldFont);
-        p.drawText(QRect(margin, y - 18, 130, 24), Qt::AlignLeft | Qt::AlignVCenter, l1);
+    auto drawInfo = [&](int rowIdx, const QString& l1, const QString& v1, const QString& l2 = {},
+                        const QString& v2 = {}) {
+        const int ry = y + rowIdx * infoRowH;
         p.setFont(bodyFont);
-        p.drawText(QRect(margin + 132, y - 18, halfW - 142, 24), Qt::AlignLeft | Qt::AlignVCenter, v1);
-
-        p.setFont(boldFont);
-        p.drawText(QRect(rightColX, y - 18, 130, 24), Qt::AlignLeft | Qt::AlignVCenter, l2);
-        p.setFont(bodyFont);
-        p.drawText(QRect(rightColX + 132, y - 18, halfW - 152, 24), Qt::AlignLeft | Qt::AlignVCenter, v2);
-        y += 28;
+        p.setPen(QColor(u"#000000"_s));
+        p.drawText(QRect(leftLblX, ry, 130, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l1);
+        p.drawText(QRect(leftColX, ry, 12, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+        p.drawText(QRect(leftValX, ry, rightLblX - leftValX - 10, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, v1);
+        if (!l2.isEmpty()) {
+            p.drawText(QRect(rightLblX, ry, 135, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, l2);
+            p.drawText(QRect(rightColX, ry, 12, infoRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(rightValX, ry, boxX + boxW - rightValX - 10, infoRowH),
+                       Qt::AlignLeft | Qt::AlignVCenter, v2);
+        }
     };
 
     if (isBlankTemplate || !item) {
-        drawInfoRow(u"ID Karyawan"_s, u": ________________"_s, u"Divisi"_s, u": ________________"_s);
-        drawInfoRow(u"Nama"_s, u": ________________"_s, u"Kehadiran"_s, u": ____ Hari"_s);
-        drawInfoRow(u"Email"_s, u": ________________"_s, u"Tgl Lahir"_s, u": ____-__-____"_s);
+        drawInfo(0, u"ID"_s, u"________________"_s, u"Periode"_s, u"________________"_s);
+        drawInfo(1, u"NAMA"_s, u"________________"_s, u"Jumlah Kehadiran"_s, u"____"_s);
+        drawInfo(2, u"JABATAN"_s, u"________________"_s);
+        drawInfo(3, u"DIVISI"_s, u"________________"_s);
     } else {
-        drawInfoRow(u"ID Karyawan"_s, u": %1"_s.arg(item->employeeCode), u"Divisi"_s,
-                    u": %1"_s.arg(item->divisionName.isEmpty() ? u"-"_s : item->divisionName));
-        drawInfoRow(u"Nama"_s, u": %1"_s.arg(item->employeeName), u"Kehadiran"_s,
-                    u": %1 Hari"_s.arg(item->attendanceDays, 0, 'f', 0));
-        drawInfoRow(u"Email"_s, u": %1"_s.arg(item->employeeEmail.isEmpty() ? u"-"_s : item->employeeEmail),
-                    u"Tgl Lahir"_s, u": %1"_s.arg(item->birthDate.isEmpty() ? u"-"_s : item->birthDate));
+        drawInfo(0, u"ID"_s, item->employeeCode, u"Periode"_s,
+                 periodLabel.isEmpty() ? u"-"_s : periodLabel.toUpper());
+        drawInfo(1, u"NAMA"_s, item->employeeName, u"Jumlah Kehadiran"_s,
+                 QString::number(item->attendanceDays, 'f', 0));
+        drawInfo(2, u"JABATAN"_s, extras.jobTitle.isEmpty() ? u"-"_s : extras.jobTitle);
+        drawInfo(3, u"DIVISI"_s, item->divisionName.isEmpty() ? u"-"_s : item->divisionName);
     }
 
-    y += 18;
-    p.setPen(QPen(QColor(u"#CBD5E1"_s), 1));
-    p.drawLine(margin, y, pageW - margin, y);
-    y += 34;
+    y += 4 * infoRowH + 10;
+    p.setPen(blackPen);
+    p.drawLine(boxX, y, boxX + boxW, y);
 
-    // Kolom Kiri (Pendapatan) & Kanan (Potongan & Pajak)
-    const int colW = (pageW - 2 * margin - 44) / 2;
-    const int leftX = margin;
-    const int rightX = margin + colW + 44;
-    int yLeft = y;
-    int yRight = y;
-
+    // 4. PENERIMAAN | POTONGAN Header
     p.setFont(secFont);
-    p.setPen(QColor(u"#0F172A"_s));
-    p.drawText(leftX, yLeft, u"PENDAPATAN"_s);
-    p.drawText(rightX, yRight, u"POTONGAN & PAJAK"_s);
-    yLeft += 30;
-    yRight += 30;
+    p.setPen(QColor(u"#000000"_s));
+    p.drawText(QRect(boxX + 10, y + 2, midX - boxX - 20, 22), Qt::AlignLeft | Qt::AlignVCenter, u"PENERIMAAN"_s);
+    p.drawText(QRect(midX + 10, y + 2, boxX + boxW - midX - 20, 22), Qt::AlignLeft | Qt::AlignVCenter, u"POTONGAN"_s);
+    y += 24;
+    p.drawLine(boxX, y, boxX + boxW, y);
+    y += 6;
 
-    auto drawAmountLine = [&](int x, int& curY, const QString& label, const QString& valStr) {
-        p.setFont(bodyFont);
-        p.setPen(QColor(u"#334155"_s));
-        p.drawText(QRect(x, curY - 18, colW - 185, 24), Qt::AlignLeft | Qt::AlignVCenter, label);
-        p.drawText(QRect(x + colW - 180, curY - 18, 180, 24), Qt::AlignRight | Qt::AlignVCenter, valStr);
-        curY += 26;
-    };
+    // 5. Dynamic Item Rows (memanjang sesuai jumlah item)
+    QList<QPair<QString, double>> earnRows;
+    QList<QPair<QString, double>> dedRows;
 
     if (isBlankTemplate || !item) {
-        const QStringList sampleEarn = {u"Gaji Pokok (GP)"_s, u"Tunjangan Jabatan"_s, u"Tunjangan Kendaraan"_s,
-                                        u"Tunjangan Lain-lain"_s, u"Uang Lembur"_s, u"Tunjangan Kehadiran"_s,
-                                        u"THR"_s, u"Bonus"_s, u"Makan / Transport"_s};
-        for (const auto& s : sampleEarn) drawAmountLine(leftX, yLeft, s, u"Rp 0"_s);
-
-        const QStringList sampleDed = {u"Denda"_s, u"BPJS Ketenagakerjaan"_s, u"BPJS Kesehatan"_s, u"PPh 21"_s, u"PPN"_s};
-        for (const auto& s : sampleDed) drawAmountLine(rightX, yRight, s, u"Rp 0"_s);
+        for (const auto& name :
+             {u"Gaji Pokok"_s, u"Tunj. Jabatan"_s, u"Tunj. Kehadiran"_s, u"Tunj. Lainnya"_s, u"Tunj. Hari Raya"_s,
+              u"Transport"_s, u"Uang Makan"_s, u"Lembur"_s, u"Bonus"_s}) {
+            earnRows.append({name, 0.0});
+        }
+        for (const auto& name : {u"Denda Keterlambatan"_s, u"BPJS-Ketenagakerjaan"_s, u"BPJS-Kesehatan"_s, u"PPH 21"_s}) {
+            dedRows.append({name, 0.0});
+        }
     } else {
-        int earnCount = 0;
-        int dedCount = 0;
         for (const auto& c : item->components) {
             if (c.category == u"EARNING"_s) {
-                drawAmountLine(leftX, yLeft, c.componentName, PdfSlipGenerator::formatCurrencyId(c.amount));
-                ++earnCount;
+                earnRows.append({c.componentName, c.amount});
             } else if (c.category == u"DEDUCTION"_s) {
-                drawAmountLine(rightX, yRight, c.componentName, PdfSlipGenerator::formatCurrencyId(c.amount));
-                ++dedCount;
+                dedRows.append({c.componentName, c.amount});
             }
         }
         for (const auto& t : item->taxes) {
-            const QString lbl =
-                (t.taxRate > 0.0) ? u"%1 (%2%)"_s.arg(t.taxName).arg(t.taxRate, 0, 'f', 1) : t.taxName;
-            drawAmountLine(rightX, yRight, lbl, PdfSlipGenerator::formatCurrencyId(t.taxAmount));
-            ++dedCount;
+            dedRows.append({t.taxName, t.taxAmount});
         }
-        if (earnCount == 0) drawAmountLine(leftX, yLeft, u"Total Pendapatan"_s, PdfSlipGenerator::formatCurrencyId(item->grossTotal));
-        if (dedCount == 0) drawAmountLine(rightX, yRight, u"Tidak ada potongan"_s, u"Rp 0"_s);
+        if (earnRows.isEmpty() && item->grossTotal > 0.0) {
+            earnRows.append({u"Gaji Pokok"_s, item->grossTotal});
+        }
     }
 
-    y = qMax(yLeft, yRight) + 20;
-    p.setPen(QPen(QColor(u"#CBD5E1"_s), 1));
-    p.drawLine(margin, y, pageW - margin, y);
-    y += 32;
+    const int maxRows = qMax(1, qMax(earnRows.size(), dedRows.size()));
+    const int itemRowH = 22;
+    const int earnColonX = boxX + 210;
+    const int earnAmtRightX = midX - 110;
+    const int dedColonX = midX + 210;
+    const int dedAmtRightX = boxX + boxW - 14;
 
-    p.setFont(boldFont);
-    p.setPen(QColor(u"#0F172A"_s));
+    p.setFont(bodyFont);
+    p.setPen(QColor(u"#000000"_s));
+    for (int i = 0; i < maxRows; ++i) {
+        if (i < earnRows.size()) {
+            p.drawText(QRect(boxX + 10, y, earnColonX - boxX - 14, itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
+                       earnRows[i].first);
+            p.drawText(QRect(earnColonX, y, 12, itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(earnColonX + 12, y, earnAmtRightX - (earnColonX + 12), itemRowH),
+                       Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(earnRows[i].second, true));
+        }
+        if (i < dedRows.size()) {
+            p.drawText(QRect(midX + 10, y, dedColonX - midX - 14, itemRowH), Qt::AlignLeft | Qt::AlignVCenter,
+                       dedRows[i].first);
+            p.drawText(QRect(dedColonX, y, 12, itemRowH), Qt::AlignLeft | Qt::AlignVCenter, u":"_s);
+            p.drawText(QRect(dedColonX + 12, y, dedAmtRightX - (dedColonX + 12), itemRowH),
+                       Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(dedRows[i].second, true));
+        }
+        y += itemRowH;
+    }
+
+    y += 12;
+    p.setPen(blackPen);
+    p.drawLine(boxX, y, boxX + boxW, y);
+
+    // 6. TOTAL PENERIMAAN | TOTAL POTONGAN
     const double gross = (item && !isBlankTemplate) ? item->grossTotal : 0.0;
-    const double dedAndTax = (item && !isBlankTemplate) ? (item->deductionTotal + item->taxTotal) : 0.0;
+    const double dedAndTax = (item && !isBlankTemplate) ? (item->deductionTotal + item->taxTotal + item->ppnTotal) : 0.0;
     const double thp = (item && !isBlankTemplate) ? item->takeHomePay : 0.0;
 
-    p.drawText(leftX, y, u"Total Pendapatan"_s);
-    p.drawText(QRect(leftX + colW - 180, y - 18, 180, 24), Qt::AlignRight | Qt::AlignVCenter,
-               PdfSlipGenerator::formatCurrencyId(gross));
-    p.drawText(rightX, y, u"Total Potongan & Pajak"_s);
-    p.drawText(QRect(rightX + colW - 180, y - 18, 180, 24), Qt::AlignRight | Qt::AlignVCenter,
-               PdfSlipGenerator::formatCurrencyId(dedAndTax));
-    y += 45;
+    p.setFont(boldFont);
+    p.drawText(QRect(boxX + 10, y + 2, 190, 24), Qt::AlignLeft | Qt::AlignVCenter, u"TOTAL PENERIMAAN"_s);
+    p.drawText(QRect(earnColonX + 12, y + 2, earnAmtRightX - (earnColonX + 12), 24),
+               Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(gross, false));
 
-    // Box Take Home Pay
-    p.fillRect(QRect(margin, y, pageW - 2 * margin, 56), QColor(u"#EFF6FF"_s));
-    p.setPen(QPen(QColor(u"#2563EB"_s), 2));
-    p.drawRect(QRect(margin, y, pageW - 2 * margin, 56));
-    p.setFont(titleFont);
-    p.setPen(QColor(u"#1E3A8A"_s));
-    p.drawText(QRect(margin + 20, y, 360, 56), Qt::AlignVCenter | Qt::AlignLeft, u"TAKE HOME PAY"_s);
-    p.drawText(QRect(margin, y, pageW - 2 * margin - 20, 56), Qt::AlignVCenter | Qt::AlignRight,
-               PdfSlipGenerator::formatCurrencyId(thp));
+    p.drawText(QRect(midX + 10, y + 2, 190, 24), Qt::AlignLeft | Qt::AlignVCenter, u"TOTAL POTONGAN"_s);
+    p.drawText(QRect(dedColonX + 12, y + 2, dedAmtRightX - (dedColonX + 12), 24),
+               Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(dedAndTax, false));
 
-    y += 95;
-    p.setFont(subFont);
-    p.setPen(QColor(u"#64748B"_s));
-    p.drawText(margin, y,
-               isBlankTemplate
-                   ? u"Catatan: File ini adalah contoh template kosong slip gaji."_s
-                   : u"Dokumen ini bersifat rahasia dan terproteksi password tanggal lahir (DDMMYYYY)."_s);
+    y += 26;
+    p.drawLine(boxX, y, boxX + boxW, y);
+    y += 12;
+
+    // 7. Take Home Pay + Double Underline
+    p.setFont(boldFont);
+    p.drawText(QRect(boxX + 36, y, 160, 24), Qt::AlignLeft | Qt::AlignVCenter, u"Take Home Pay"_s);
+    p.drawText(QRect(earnColonX + 12, y, earnAmtRightX - (earnColonX + 12), 24),
+               Qt::AlignRight | Qt::AlignVCenter, formatSlipNumber(thp, false));
+    const int dblLineY = y + 25;
+    p.drawLine(boxX + 145, dblLineY, earnAmtRightX + 4, dblLineY);
+    p.drawLine(boxX + 145, dblLineY + 3, earnAmtRightX + 4, dblLineY + 3);
+    y += 56;
+
+    // 8. Transfer Info & Signature Footer
+    p.setFont(bodyFont);
+    p.drawText(QRect(boxX + 10, y, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Di transfer Ke:"_s);
+    p.drawText(QRect(boxX + 10, y + 24, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Transfer Bank"_s);
+    p.drawText(QRect(boxX + 10, y + 46, 300, 20), Qt::AlignLeft | Qt::AlignVCenter,
+               (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
+    p.drawText(QRect(boxX + 10, y + 84, 300, 20), Qt::AlignLeft | Qt::AlignVCenter, u"Catatan :"_s);
+
+    const int sig1X = midX + 20;
+    const int sig1W = 160;
+    const int sig2X = sig1X + sig1W + 24;
+    const int sig2W = boxX + boxW - sig2X - 16;
+
+    p.drawText(QRect(sig1X, y, sig1W, 20), Qt::AlignCenter, u"Disetujui Oleh"_s);
+    p.drawText(QRect(sig2X, y, sig2W, 20), Qt::AlignCenter, u"Diterima Oleh,"_s);
+
+    QFont ulFont = bodyFont;
+    ulFont.setUnderline(true);
+    p.setFont(ulFont);
+    p.drawText(QRect(sig1X, y + 66, sig1W, 20), Qt::AlignCenter, u"Hendro"_s);
+    p.setFont(bodyFont);
+    p.drawText(QRect(sig1X, y + 86, sig1W, 20), Qt::AlignCenter, u"Direktur Utama"_s);
+    p.drawText(QRect(sig2X, y + 66, sig2W, 20), Qt::AlignCenter,
+               (item && !isBlankTemplate) ? item->employeeName : u"________________"_s);
+
+    y += 120;
+
+    // Outer Border enclosing the entire slip
+    p.setPen(blackPen);
+    p.drawRect(boxX, topY, boxW, y - topY);
 }
 
 bool ensureWritableOutputDir(const QString& outputPath, QString* errorOut) {
@@ -229,7 +321,7 @@ bool ensureWritableOutputDir(const QString& outputPath, QString* errorOut) {
 
 bool renderSlipToRawPdf(const QString& rawPdfPath, const QString& corpName, const QString& branchName,
                         const QString& periodLabel, const QString& batchNumber, const InvoiceSalaryItemRecord* item,
-                        bool isBlankTemplate, QString* errorOut) {
+                        bool isBlankTemplate, const QString& corpId, QString* errorOut) {
     if (!ensureWritableOutputDir(rawPdfPath, errorOut)) {
         return false;
     }
@@ -242,7 +334,8 @@ bool renderSlipToRawPdf(const QString& rawPdfPath, const QString& corpName, cons
         if (errorOut) *errorOut = u"Gagal menginisialisasi QPdfWriter."_s;
         return false;
     }
-    renderSlipToPainter(p, writer.width(), corpName, branchName, periodLabel, batchNumber, item, isBlankTemplate);
+    renderSlipToPainter(p, writer.width(), corpName, branchName, periodLabel, batchNumber, item, isBlankTemplate,
+                        corpId);
     p.end();
     return true;
 }
@@ -268,14 +361,15 @@ QImage PdfSlipGenerator::renderSlipPreviewImage(const InvoiceSalaryRecord& batch
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    renderSlipToPainter(p, kA4PreviewWidth, corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false);
+    renderSlipToPainter(p, kA4PreviewWidth, corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false,
+                        batch.corporationId);
     p.end();
     return img;
 }
 
 bool PdfSlipGenerator::generateBlankTemplatePdf(const QString& outputPath, const QString& corpName,
                                                 const QString& branchName, QString* errorOut) {
-    return renderSlipToRawPdf(outputPath, corpName, branchName, QString(), QString(), nullptr, true, errorOut);
+    return renderSlipToRawPdf(outputPath, corpName, branchName, QString(), QString(), nullptr, true, {}, errorOut);
 }
 
 bool PdfSlipGenerator::generateEncryptedSlipPdf(const InvoiceSalaryRecord& batch, const InvoiceSalaryItemRecord& item,
@@ -304,7 +398,7 @@ bool PdfSlipGenerator::generateEncryptedSlipPdf(const InvoiceSalaryRecord& batch
     tempRaw.close();
 
     if (!renderSlipToRawPdf(rawPath, corpName, branchName, batch.periodLabel, batch.batchNumber, &item, false,
-                            errorOut)) {
+                            batch.corporationId, errorOut)) {
         return false;
     }
 
