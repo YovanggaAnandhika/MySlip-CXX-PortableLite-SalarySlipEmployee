@@ -44,15 +44,40 @@ rm -rf "$DIST_DIR" "$DMG_STAGE"
 mkdir -p "$DIST_DIR" "$DMG_STAGE"
 cp -R "$BUILD_APP" "$STAGE_APP"
 
+# Pre-stage transitive Homebrew dylibs so macdeployqt resolves all @rpath entries cleanly
+if [ -f "/opt/homebrew/opt/brotli/lib/libbrotlicommon.1.dylib" ]; then
+  mkdir -p "$STAGE_APP/Contents/lib"
+  cp /opt/homebrew/opt/brotli/lib/libbrotlicommon.1.dylib "$STAGE_APP/Contents/lib/"
+fi
+
 echo "[2/4] Bundling Qt & dylib frameworks with macdeployqt..."
-"$MACDEPLOYQT" "$STAGE_APP" -always-overwrite
+"$MACDEPLOYQT" "$STAGE_APP" -always-overwrite -no-plugins
+rm -rf "$STAGE_APP/Contents/lib"
+
+QT_PLUGINS_DIR="/opt/homebrew/share/qt/plugins"
+if [ -d "$QT_PLUGINS_DIR" ]; then
+  for rel in \
+    platforms/libqcocoa.dylib \
+    styles/libqmacstyle.dylib \
+    imageformats/libqjpeg.dylib \
+    imageformats/libqsvg.dylib \
+    imageformats/libqico.dylib \
+    iconengines/libqsvgicon.dylib \
+    tls/libqopensslbackend.dylib
+  do
+    if [ -f "$QT_PLUGINS_DIR/$rel" ]; then
+      mkdir -p "$STAGE_APP/Contents/PlugIns/$(dirname "$rel")"
+      cp "$QT_PLUGINS_DIR/$rel" "$STAGE_APP/Contents/PlugIns/$rel"
+    fi
+  done
+fi
 
 echo "[3/4] Ad-hoc signing app bundle..."
-codesign --force --deep --sign - "$STAGE_APP"
+codesign --force --deep --sign - "$STAGE_APP" 2>&1 | grep -v "replacing existing signature" || true
 
 echo "[4/4] Creating DMG image: $OUT_DMG"
 ln -s /Applications "$DMG_STAGE/Applications"
-hdiutil create -volname "$APP_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$OUT_DMG" >/dev/null
+diskutil image create from "$DMG_STAGE" --volumeName "$APP_NAME" --format UDZO "$OUT_DMG" >/dev/null
 rm -rf "$DMG_STAGE"
 
 echo "[DIST] macOS dmg : $OUT_DMG"
