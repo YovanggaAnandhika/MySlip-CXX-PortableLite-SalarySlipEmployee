@@ -43,6 +43,21 @@
       }
     },
     {
+      "name": "windows-ucrt64",
+      "displayName": "Windows x64 (MSYS2 UCRT64 + Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/.build/windows",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
+        "CMAKE_MAKE_PROGRAM": "C:/msys64/ucrt64/bin/ninja.exe",
+        "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64",
+        "PKG_CONFIG_EXECUTABLE": "C:/msys64/ucrt64/bin/pkgconf.exe",
+        "Qt6_DIR": "C:/msys64/ucrt64/lib/cmake/Qt6"
+      }
+    },
+    {
       "name": "macos-release",
       "displayName": "macOS Release",
       "binaryDir": "${sourceDir}/.build/macos",
@@ -55,6 +70,7 @@
     { "name": "linux-release", "configurePreset": "linux-release", "jobs": 4 },
     { "name": "windows-x64", "configurePreset": "windows-x64", "configuration": "Release", "jobs": 4 },
     { "name": "windows-arm64", "configurePreset": "windows-arm64", "configuration": "Release", "jobs": 4 },
+    { "name": "windows-ucrt64", "configurePreset": "windows-ucrt64", "jobs": 4 },
     { "name": "macos-release", "configurePreset": "macos-release", "jobs": 4 }
   ]
 }

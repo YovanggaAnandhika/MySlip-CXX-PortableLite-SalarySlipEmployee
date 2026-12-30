@@ -1,5 +1,6 @@
 #include "database/LocalDbConfig.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
@@ -10,10 +11,17 @@ using namespace Qt::StringLiterals;
 namespace salaryreport::database {
 
 QString LocalDbConfig::defaultDbPath() {
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(appData);
+#ifdef Q_OS_WIN
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString baseDir =
+        appDir.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                         : QDir(appDir).filePath(u"database"_s);
+#else
+    const QString baseDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+#endif
+    QDir().mkpath(baseDir);
     const QString shortId = QUuid::createUuid().toString(QUuid::Id128).left(12);
-    return QDir(appData).filePath(u"myslip-%1.db"_s.arg(shortId));
+    return QDir(baseDir).filePath(u"myslip-%1.db"_s.arg(shortId));
 }
 
 LocalDbConfig LocalDbConfig::load() {

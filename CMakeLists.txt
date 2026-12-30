@@ -125,9 +125,19 @@ if(APPLE)
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${APP_VERSION}"
     )
 else()
-    add_executable(${APP_TARGET}
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
-    )
+    if(WIN32)
+        add_library(myslip_win_icon OBJECT
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/app_icon.rc"
+        )
+        add_executable(${APP_TARGET} WIN32
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+            $<TARGET_OBJECTS:myslip_win_icon>
+        )
+    else()
+        add_executable(${APP_TARGET}
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+        )
+    endif()
 endif()
 
 target_link_libraries(${APP_TARGET} PRIVATE salaryreport_core)

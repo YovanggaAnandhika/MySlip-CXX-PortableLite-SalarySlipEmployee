@@ -48,8 +48,8 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <psapi.h>
 #include <windows.h>
+#include <psapi.h>
 #elif defined(Q_OS_LINUX)
 #include <QFile>
 #include <unistd.h>

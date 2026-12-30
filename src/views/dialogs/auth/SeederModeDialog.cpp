@@ -5,7 +5,7 @@
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QListWidget>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -56,20 +56,19 @@ SeederModeDialog::SeederModeDialog(ThemeMode theme, QWidget* parent) : QDialog(p
          u"Seluruh data base ditambah perusahaan & cabang, struktur divisi/jabatan, 40 akun karyawan, SMTP demo, serta 2 batch gaji (Nov & Des 2026)."_s},
     };
 
-    list_ = new QListWidget(card);
-    list_->setFrameShape(QFrame::NoFrame);
-    list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    list_->setSpacing(0);
-    list_->setStyleSheet(u"QListWidget { background: transparent; border: none; outline: none; }"
-                         u"QListWidget::item { background: transparent; border: none; padding: 0px; }"_s);
-    list_->installEventFilter(this);
+    auto* cardsHost = new QWidget(card);
+    auto* cardsLayout = new QVBoxLayout(cardsHost);
+    cardsLayout->setContentsMargins(0, 0, 0, 0);
+    cardsLayout->setSpacing(0);
 
-    constexpr int kCardHeight = 90;
-    for (const auto& opt : options_) {
-        auto* item = new QListWidgetItem(list_);
-        auto* rowCard = new QFrame(list_);
+    for (int i = 0; i < options_.size(); ++i) {
+        const auto& opt = options_[i];
+        auto* rowCard = new QFrame(cardsHost);
         rowCard->setObjectName(u"SeederListCard"_s);
+        rowCard->setCursor(Qt::PointingHandCursor);
+        rowCard->setProperty("seederIndex", i);
+        rowCard->installEventFilter(this);
+
         auto* col = new QVBoxLayout(rowCard);
         col->setContentsMargins(20, 14, 20, 14);
         col->setSpacing(4);
@@ -84,21 +83,12 @@ SeederModeDialog::SeederModeDialog(ThemeMode theme, QWidget* parent) : QDialog(p
         col->addWidget(t);
         col->addWidget(d);
 
-        item->setSizeHint(QSize(0, kCardHeight));
-        list_->addItem(item);
-        list_->setItemWidget(item, rowCard);
+        cardsLayout->addWidget(rowCard);
+        cards_.push_back(rowCard);
     }
 
-    list_->setFixedHeight(kCardHeight * options_.size());
-    list_->setCurrentRow(1); // Default ke Demo agar langsung siap pakai 40 karyawan
-
-    connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row >= 0 && row < options_.size()) {
-            selectedMode_ = options_[row].mode;
-            updateCardVisuals();
-        }
-    });
-    connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { acceptSelection(); });
+    activeIndex_ = 1; // Default ke Demo agar langsung siap pakai 40 karyawan
+    selectedMode_ = options_[activeIndex_].mode;
 
     runBtn_ = new QPushButton(u"ISI DATA AWAL"_s, card);
     runBtn_->setCursor(Qt::PointingHandCursor);
@@ -109,20 +99,20 @@ SeederModeDialog::SeederModeDialog(ThemeMode theme, QWidget* parent) : QDialog(p
     connect(runBtn_, &QPushButton::clicked, this, &SeederModeDialog::acceptSelection);
 
     root->addWidget(header);
-    root->addWidget(list_);
+    root->addWidget(cardsHost);
     root->addWidget(runBtn_);
 
     updateCardVisuals();
-    list_->setFocus();
+    setFocusPolicy(Qt::StrongFocus);
+    setFocus();
 }
 
 void SeederModeDialog::updateCardVisuals() {
-    const int activeRow = list_->currentRow();
     const auto p = SalaryTheme::colors(theme_);
-    for (int i = 0; i < list_->count(); ++i) {
-        QWidget* w = list_->itemWidget(list_->item(i));
+    for (int i = 0; i < cards_.size(); ++i) {
+        QFrame* w = cards_[i];
         if (!w) continue;
-        const bool active = (i == activeRow);
+        const bool active = (i == activeIndex_);
         w->setStyleSheet(u"QFrame#SeederListCard { background-color: %1; border: none; border-radius: 0px; "
                          "border-bottom: 1px solid %2; border-left: %3px solid %4; }"_s
                              .arg(active ? p.surfaceHover.name() : p.surface.name(), p.border.name())
@@ -132,27 +122,45 @@ void SeederModeDialog::updateCardVisuals() {
 }
 
 void SeederModeDialog::acceptSelection() {
-    const int row = list_->currentRow();
-    if (row >= 0 && row < options_.size()) selectedMode_ = options_[row].mode;
+    if (activeIndex_ >= 0 && activeIndex_ < options_.size()) selectedMode_ = options_[activeIndex_].mode;
     accept();
 }
 
 bool SeederModeDialog::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == list_ && event->type() == QEvent::KeyPress) {
-        auto* ke = static_cast<QKeyEvent*>(event);
-        if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) {
-            acceptSelection();
-            return true;
-        }
-        if (ke->key() == Qt::Key_Escape) {
-            reject();
-            return true;
+    if (auto* card = qobject_cast<QFrame*>(watched)) {
+        const QVariant idxVar = card->property("seederIndex");
+        if (idxVar.isValid()) {
+            const int idx = idxVar.toInt();
+            if (event->type() == QEvent::MouseButtonPress) {
+                activeIndex_ = idx;
+                selectedMode_ = options_[activeIndex_].mode;
+                updateCardVisuals();
+                setFocus();
+                return true;
+            }
+            if (event->type() == QEvent::MouseButtonDblClick) {
+                activeIndex_ = idx;
+                acceptSelection();
+                return true;
+            }
         }
     }
     return QDialog::eventFilter(watched, event);
 }
 
 void SeederModeDialog::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Up && !options_.isEmpty()) {
+        activeIndex_ = (activeIndex_ - 1 + options_.size()) % options_.size();
+        selectedMode_ = options_[activeIndex_].mode;
+        updateCardVisuals();
+        return;
+    }
+    if (event->key() == Qt::Key_Down && !options_.isEmpty()) {
+        activeIndex_ = (activeIndex_ + 1) % options_.size();
+        selectedMode_ = options_[activeIndex_].mode;
+        updateCardVisuals();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         reject();
         return;

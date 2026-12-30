@@ -7,12 +7,15 @@
 #include <QApplication>
 #include <QIcon>
 #include <QNetworkInformation>
+#ifdef Q_OS_UNIX
 #include <QSocketNotifier>
 #include <csignal>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace {
+#ifdef Q_OS_UNIX
 int g_sigFd[2] = {-1, -1};
 
 void unixSignalHandler(int) {
@@ -41,6 +44,9 @@ void installUnixSignalHandlers(QApplication& app) {
     ::sigaction(SIGINT, &sa, nullptr);
     ::sigaction(SIGHUP, &sa, nullptr);
 }
+#else
+void installUnixSignalHandlers(QApplication&) {}
+#endif
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -48,7 +54,7 @@ int main(int argc, char* argv[]) {
     app.setOrganizationName(QStringLiteral(SALARYREPORT_ORG_NAME));
     app.setApplicationName(QStringLiteral(SALARYREPORT_APP_NAME));
     app.setApplicationVersion(QStringLiteral(SALARYREPORT_APP_VERSION));
-    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.svg")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_logo.png")));
 
     installUnixSignalHandlers(app);
 

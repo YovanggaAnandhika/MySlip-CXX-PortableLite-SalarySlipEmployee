@@ -151,7 +151,12 @@ InitialSetupPage::InitialSetupPage(QWidget* parent) : QWidget(parent) {
     p1Lay->addWidget(p1Title);
 
     auto* p1Desc = new QLabel(
-        u"Pilih lokasi penyimpanan file database. Default menggunakan folder AppData sistem."_s, box1);
+#ifdef Q_OS_WIN
+        u"Pilih lokasi penyimpanan file database. Default menggunakan folder database/ di direktori aplikasi."_s,
+#else
+        u"Pilih lokasi penyimpanan file database. Default menggunakan folder AppData sistem."_s,
+#endif
+        box1);
     p1Desc->setObjectName(u"MutedLbl"_s);
     p1Desc->setWordWrap(true);
     p1Desc->setAlignment(Qt::AlignCenter);

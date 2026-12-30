@@ -5,7 +5,7 @@
 #include <QDialog>
 #include <QVector>
 
-class QListWidget;
+class QFrame;
 class QPushButton;
 
 namespace salaryreport::views {
@@ -33,8 +33,9 @@ private:
 
     ThemeMode theme_;
     Mode selectedMode_{Mode::Demo};
+    int activeIndex_{1};
     QVector<SeederOption> options_;
-    QListWidget* list_{nullptr};
+    QVector<QFrame*> cards_;
     QPushButton* runBtn_{nullptr};
 };
 

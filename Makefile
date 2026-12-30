@@ -1,13 +1,25 @@
+ifeq ($(OS),Windows_NT)
+SHELL := C:/Program Files/Git/bin/bash.exe
+endif
+
 CMAKE ?= cmake
 APP_TARGET := $(shell python3 -c "import json; print(json.load(open('app.config.json'))['appTarget'])" 2>/dev/null || sed -n 's/.*"appTarget"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' app.config.json)
 
 ifeq ($(OS),Windows_NT)
-SHELL := C:/Program Files/Git/bin/bash.exe
 PLATFORM := windows
 ARCH ?= $(if $(findstring ARM64,$(PROCESSOR_ARCHITECTURE)),arm64,amd64)
+ifneq ($(strip $(VCPKG_INSTALLATION_ROOT)),)
 PRESET ?= $(if $(filter arm64,$(ARCH)),windows-arm64,windows-x64)
+else
+PRESET ?= windows-ucrt64
+endif
 BUILD_DIR := .build/windows
+ifeq ($(PRESET),windows-ucrt64)
+export PATH := C:\msys64\ucrt64\bin;$(PATH)
+APP_BIN := $(BUILD_DIR)/$(APP_TARGET).exe
+else
 APP_BIN := $(BUILD_DIR)/Release/$(APP_TARGET).exe
+endif
 JOBS ?= 4
 else
 UNAME_S := $(shell uname -s)
@@ -21,7 +33,7 @@ APP_BIN := $(if $(filter macos,$(PLATFORM)),$(APP_BUNDLE)/Contents/MacOS/$(APP_T
 JOBS ?= $(shell n=$$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4); j=$$((n / 2)); [ $$j -lt 2 ] && j=2; echo $$j)
 endif
 
-.PHONY: all configure build run dev test smoke clean
+.PHONY: all configure build run dev test smoke dist installer clean
 
 all: build
 
@@ -29,7 +41,7 @@ configure:
 	@$(CMAKE) --preset $(PRESET)
 
 build:
-	@if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ]; then $(MAKE) configure; fi
+	@if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ]; then "$(MAKE)" configure; fi
 	@$(CMAKE) --build --preset $(PRESET) -j$(JOBS)
 
 run: build
@@ -55,6 +67,15 @@ smoke: build
 		echo "Smoke test failed with exit code $$RC"; exit 1; \
 	fi; \
 	echo "[SMOKE] $(APP_TARGET) OK (rc=$$RC)"
+
+dist: build
+ifeq ($(OS),Windows_NT)
+	@"$(SHELL)" scripts/package-windows.sh
+else
+	@echo "dist target is currently configured for Windows (NSIS)"
+endif
+
+installer: dist
 
 clean:
 	@rm -rf .build dist
